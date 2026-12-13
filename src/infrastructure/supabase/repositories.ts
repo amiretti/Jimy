@@ -21,7 +21,8 @@ import {
   type SetLogRow,
 } from './mappers'
 
-const ROUTINE_SELECT = 'id, name, valid_from, active, routine_days ( id, label, position, routine_items ( * ) )'
+const ROUTINE_SELECT =
+  'id, number, name, started_on, ended_on, trainer, goal, notes, active, routine_days ( id, label, position, routine_items ( * ) )'
 
 const toAuthUser = (user: User | null | undefined): AuthUser | null =>
   user
@@ -67,7 +68,9 @@ export function createSupabaseRoutines(db: SupabaseClient): RoutineRepository {
       return byId(id)
     },
     async activate(routineId) {
-      unwrap(await db.rpc('activate_routine', { p_routine_id: routineId }))
+      // La fecha local del usuario: en el servidor, current_date es UTC.
+      const today = new Date().toLocaleDateString('sv-SE')
+      unwrap(await db.rpc('activate_routine', { p_routine_id: routineId, p_on: today }))
     },
     async seedInitial() {
       unwrap(await db.rpc('seed_initial_routine'))

@@ -46,8 +46,16 @@ export interface RoutineDay {
 
 export interface Routine {
   readonly id: string
+  /** Secuencial por usuario y nunca reutilizado; da el nombre por defecto "Rutina #N". */
+  readonly number: number
   readonly name: string
-  readonly validFrom: string
+  /** Cuándo se empezó a entrenar (YYYY-MM-DD). Sin fecha: planificada. */
+  readonly startedOn?: string
+  /** Cuándo se cambió por otra (YYYY-MM-DD). */
+  readonly endedOn?: string
+  readonly trainer?: string
+  readonly goal?: string
+  readonly notes?: string
   readonly active: boolean
   readonly days: readonly RoutineDay[]
 }

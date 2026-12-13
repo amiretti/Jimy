@@ -31,7 +31,7 @@ const dayA = day('d1', 'A', 'Movilidad de hombros')
 const dayB = day('d2', 'B', 'Foam roller')
 
 const viewOf = (d: RoutineDay): TodayView => ({
-  routine: { id: 'r1', name: 'Rutina de prueba', validFrom: '2026-11-01', active: true, days: [dayA, dayB] },
+  routine: { id: 'r1', name: 'Rutina de prueba', number: 1, startedOn: '2026-11-01', active: true, days: [dayA, dayB] },
   day: d,
   session: null,
   lastPerformances: new Map(),

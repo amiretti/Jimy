@@ -29,8 +29,13 @@ export interface RoutineItemRow {
 
 export interface RoutineRow {
   id: string
+  number: number
   name: string
-  valid_from: string
+  started_on: string | null
+  ended_on: string | null
+  trainer: string | null
+  goal: string | null
+  notes: string | null
   active: boolean
   routine_days: { id: string; label: string; position: number; routine_items: RoutineItemRow[] }[]
 }
@@ -98,8 +103,13 @@ export function toRoutineItem(row: RoutineItemRow): RoutineItem {
 export function toRoutine(row: RoutineRow): Routine {
   return {
     id: row.id,
+    number: row.number,
     name: row.name,
-    validFrom: row.valid_from,
+    startedOn: opt(row.started_on),
+    endedOn: opt(row.ended_on),
+    trainer: opt(row.trainer),
+    goal: opt(row.goal),
+    notes: opt(row.notes),
     active: row.active,
     days: [...row.routine_days]
       .sort((a, b) => a.position - b.position)
