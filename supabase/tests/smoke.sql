@@ -6,6 +6,8 @@ create table auth.users (id uuid primary key);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
 create role authenticated nologin;
+create role anon nologin;
+grant usage on schema public to anon;
 grant usage on schema auth, public to authenticated;
 grant execute on all functions in schema auth to authenticated;
 
@@ -13,6 +15,7 @@ grant execute on all functions in schema auth to authenticated;
 \ir ../migrations/20261126173633_read_models.sql
 \ir ../migrations/20261126173709_seed_routine.sql
 \ir ../migrations/20261213200326_grant_authenticated.sql
+\ir ../migrations/20261213210143_keepalive.sql
 
 grant execute on all functions in schema public to authenticated;
 -- En Supabase, authenticated ya tiene acceso a extensions.
@@ -70,4 +73,17 @@ select set_config('request.jwt.claims', '{"app_metadata":{"role":"admin"}}', fal
 do $$ begin
   insert into exercises (name, slug) values ('Prueba admin', 'prueba-admin');
   raise notice 'admin escribe catálogo: OK';
+end $$;
+
+-- anon: solo puede llamar a keepalive(), no lee datos.
+reset role;
+set role anon;
+do $$ begin
+  assert keepalive(), 'keepalive: anon no pudo llamarla';
+  begin
+    perform 1 from exercises;
+    raise exception 'anon: pudo leer el catálogo';
+  exception when insufficient_privilege then null;
+  end;
+  raise notice 'anon (keepalive): OK';
 end $$;
