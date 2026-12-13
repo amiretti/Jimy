@@ -3,6 +3,8 @@ import { NavLink, Route, Routes } from 'react-router-dom'
 import { useAuth } from './hooks/use-auth'
 import { LoginPage } from './pages/LoginPage'
 import { TodayPage } from './pages/TodayPage'
+import { AccountPage } from './pages/AccountPage'
+import { AppHeader } from './components/AppHeader'
 import { Logo } from './components/Logo'
 import { ChartPageSkeleton } from './components/Skeleton'
 import { Spinner } from './components/Spinner'
@@ -35,12 +37,14 @@ export function App() {
       <a href="#contenido" className="skip-link">
         Saltar al contenido
       </a>
+      <AppHeader user={user} />
       <div id="contenido">
         <Suspense fallback={<ChartPageSkeleton label="Cargando…" />}>
           <Routes>
             <Route path="/" element={<TodayPage />} />
             <Route path="/ejercicio/:exerciseId" element={<ExercisePage />} />
             <Route path="/peso" element={<BodyWeightPage />} />
+            <Route path="/cuenta" element={<AccountPage user={user} onSignOut={signOut} />} />
           </Routes>
         </Suspense>
       </div>
@@ -49,9 +53,6 @@ export function App() {
           Hoy
         </NavLink>
         <NavLink to="/peso">Peso</NavLink>
-        <button type="button" className="btn btn--ghost" onClick={() => void signOut()}>
-          Salir
-        </button>
       </nav>
     </>
   )

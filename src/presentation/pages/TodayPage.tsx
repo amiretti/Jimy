@@ -6,7 +6,6 @@ import { useServices } from '../hooks/services'
 import { BusyButton } from '../components/BusyButton'
 import { ExerciseCard } from '../components/ExerciseCard'
 import { ProgressBar } from '../components/ProgressBar'
-import { Logo } from '../components/Logo'
 import { CardSkeleton, Loading, Skeleton } from '../components/Skeleton'
 
 /** Acción en curso; mientras hay una, el resto de la pantalla no admite otra. */
@@ -87,11 +86,6 @@ export function TodayPage() {
       </main>
     ) : (
       <main className="page">
-        <header className="page__header">
-          <div className="brand-header">
-            <Logo height={32} />
-          </div>
-        </header>
         <Loading label="Cargando tu rutina…">
           <Skeleton width="60%" height="2rem" />
           <Skeleton width="70%" height="var(--touch-min)" />
@@ -148,10 +142,7 @@ export function TodayPage() {
   return (
     <main className="page">
       <header className="page__header">
-        <div className="brand-header">
-          <Logo height={32} />
-          <span className="page__subtitle">{routine.name}</span>
-        </div>
+        <p className="page__subtitle">{routine.name}</p>
         <h1>Hoy · Día {selectedLabel}</h1>
         <nav aria-label="Día de la rutina">
           <ul className="tabs">
