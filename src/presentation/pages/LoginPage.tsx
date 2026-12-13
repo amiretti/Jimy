@@ -1,15 +1,19 @@
 import { useState } from 'react'
 import { Logo } from '../components/Logo'
+import { BusyButton } from '../components/BusyButton'
 
 export function LoginPage({ onSignIn }: { onSignIn: () => Promise<void> }) {
   const [error, setError] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
 
   async function handleClick() {
     setError(null)
+    setPending(true)
     try {
-      await onSignIn()
+      await onSignIn() // si sale bien, el navegador se va a Google: el botón queda en curso
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo iniciar sesión.')
+      setPending(false)
     }
   }
 
@@ -19,9 +23,9 @@ export function LoginPage({ onSignIn }: { onSignIn: () => Promise<void> }) {
         <Logo height={96} />
       </h1>
       <p className="login__tagline">Tu compañero de gym. Se acuerda de lo que levantaste.</p>
-      <button type="button" className="btn btn--primary btn--block" onClick={handleClick}>
+      <BusyButton className="btn btn--primary btn--block" pending={pending} pendingLabel="Abriendo Google…" onClick={handleClick}>
         Entrar con Google
-      </button>
+      </BusyButton>
       {error && (
         <p role="alert" className="error">
           {error}

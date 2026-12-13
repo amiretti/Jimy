@@ -5,6 +5,8 @@ import axe from 'axe-core'
 import { LoginPage } from './pages/LoginPage'
 import { ProgressBar } from './components/ProgressBar'
 import { ExerciseCard } from './components/ExerciseCard'
+import { BusyButton } from './components/BusyButton'
+import { ChartPageSkeleton } from './components/Skeleton'
 import type { RoutineItem } from '@domain/routine/routine'
 
 afterEach(cleanup)
@@ -43,6 +45,20 @@ describe('accesibilidad (axe-core)', () => {
       <MemoryRouter>
         <ExerciseCard item={item} logs={[]} disabled={false} onLog={async () => {}} onResolve={async () => {}} />
       </MemoryRouter>,
+    )
+    expect(await violations(container)).toEqual([])
+  })
+
+  it('pantalla en carga (skeleton)', async () => {
+    const { container } = render(<ChartPageSkeleton label="Cargando la evolución…" />)
+    expect(await violations(container)).toEqual([])
+  })
+
+  it('botón en curso', async () => {
+    const { container } = render(
+      <BusyButton className="btn btn--primary" pending pendingLabel="Guardando…">
+        Registrar serie 1
+      </BusyButton>,
     )
     expect(await violations(container)).toEqual([])
   })

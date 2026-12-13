@@ -3,6 +3,9 @@ import { NavLink, Route, Routes } from 'react-router-dom'
 import { useAuth } from './hooks/use-auth'
 import { LoginPage } from './pages/LoginPage'
 import { TodayPage } from './pages/TodayPage'
+import { Logo } from './components/Logo'
+import { ChartPageSkeleton } from './components/Skeleton'
+import { Spinner } from './components/Spinner'
 
 // Los gráficos (Recharts) se cargan solo en las pantallas que los usan.
 const ExercisePage = lazy(() => import('./pages/ExercisePage').then((m) => ({ default: m.ExercisePage })))
@@ -11,7 +14,20 @@ const BodyWeightPage = lazy(() => import('./pages/BodyWeightPage').then((m) => (
 export function App() {
   const { user, loading, signIn, signOut } = useAuth()
 
-  if (loading) return <p className="status">Cargando…</p>
+  if (loading) {
+    // Mismo layout que el login, para que no salte al resolverse la sesión.
+    return (
+      <main className="login">
+        <div className="login__logo">
+          <Logo height={96} />
+        </div>
+        <p role="status" className="status">
+          <Spinner />
+          Cargando…
+        </p>
+      </main>
+    )
+  }
   if (!user) return <LoginPage onSignIn={signIn} />
 
   return (
@@ -20,7 +36,7 @@ export function App() {
         Saltar al contenido
       </a>
       <div id="contenido">
-        <Suspense fallback={<p className="status">Cargando…</p>}>
+        <Suspense fallback={<ChartPageSkeleton label="Cargando…" />}>
           <Routes>
             <Route path="/" element={<TodayPage />} />
             <Route path="/ejercicio/:exerciseId" element={<ExercisePage />} />

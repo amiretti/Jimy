@@ -121,6 +121,61 @@ h3 {
   width: 100%;
   margin-top: var(--space-4);
 }
+/* En curso: sigue enfocable (aria-disabled) y no se apaga como un botón deshabilitado */
+.btn[aria-disabled='true'] {
+  cursor: progress;
+}
+
+/* Carga: spinner para acciones, skeletons para contenido.
+   Con prefers-reduced-motion (regla global de arriba) quedan estáticos y visibles. */
+.spinner {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-inline-end: var(--space-2);
+  vertical-align: -0.125em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 800ms linear infinite;
+}
+.check .spinner {
+  margin-inline: 0;
+}
+.loading {
+  /* Aparece recién a los 300 ms: las cargas rápidas no parpadean */
+  animation: appear 200ms ease-out 300ms both;
+}
+.loading__placeholder {
+  display: grid;
+  gap: var(--space-4);
+}
+.skeleton {
+  display: block;
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+  background: var(--color-track);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+.card--skeleton {
+  display: grid;
+  gap: var(--space-3);
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
 
 /* Encabezado de marca */
 .brand-header {
