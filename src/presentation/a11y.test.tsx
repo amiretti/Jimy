@@ -6,6 +6,8 @@ import { LoginPage } from './pages/LoginPage'
 import { ProgressBar } from './components/ProgressBar'
 import { ExerciseCard } from './components/ExerciseCard'
 import { BusyButton } from './components/BusyButton'
+import { AppHeader } from './components/AppHeader'
+import { AccountPage } from './pages/AccountPage'
 import { ChartPageSkeleton } from './components/Skeleton'
 import type { RoutineItem } from '@domain/routine/routine'
 
@@ -44,6 +46,17 @@ describe('accesibilidad (axe-core)', () => {
     const { container } = render(
       <MemoryRouter>
         <ExerciseCard item={item} logs={[]} disabled={false} onLog={async () => {}} onResolve={async () => {}} />
+      </MemoryRouter>,
+    )
+    expect(await violations(container)).toEqual([])
+  })
+
+  it('header con avatar y Mi cuenta', async () => {
+    const user = { id: 'u1', name: 'Ana Pérez', email: 'ana@example.com' }
+    const { container } = render(
+      <MemoryRouter>
+        <AppHeader user={user} />
+        <AccountPage user={user} onSignOut={async () => {}} />
       </MemoryRouter>,
     )
     expect(await violations(container)).toEqual([])
