@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { formatPrescription, type RoutineItem } from '@domain/routine/routine'
 import { prefillSet, STEP, type LastPerformance, type SetDraft, type SetKind, type SetLog } from '@domain/session/session'
 import type { ItemStatus } from '@domain/session/progress'
+import { BusyButton } from './BusyButton'
+import { Spinner } from './Spinner'
 import { Stepper } from './Stepper'
 import { formatDate, formatSet } from './format'
 
@@ -16,25 +18,35 @@ interface ExerciseCardProps {
   readonly onResolve: (status: ItemStatus | null) => Promise<void>
 }
 
+type PendingAction = SetKind | 'done' | 'skip'
+
 export function ExerciseCard({ item, last, logs, status, disabled, onLog, onResolve }: ExerciseCardProps) {
   const mine = logs.filter((l) => l.exerciseId === item.exerciseId)
   const workDone = mine.filter((l) => l.kind === 'work').length
   const warmupPending = item.warmup !== undefined && !mine.some((l) => l.kind === 'warmup')
   const nextSet = workDone + 1
   const [draft, setDraft] = useState<SetDraft>(() => prefillSet(item, nextSet, last))
-  const [saving, setSaving] = useState(false)
+  const [pending, setPending] = useState<PendingAction | null>(null)
+  const blocked = disabled || pending !== null
   const titleId = `item-${item.id}`
 
-  async function log(kind: SetKind) {
-    setSaving(true)
+  /** Corre una acción por vez: mientras hay una en curso, las demás se ignoran. */
+  async function track(action: PendingAction, effect: () => Promise<void>) {
+    if (pending) return
+    setPending(action)
     try {
+      await effect()
+    } finally {
+      setPending(null)
+    }
+  }
+
+  const log = (kind: SetKind) =>
+    track(kind, async () => {
       const values = kind === 'warmup' ? { ...draft, reps: item.warmup?.reps } : draft
       await onLog(values, kind, kind === 'warmup' ? 1 : nextSet)
       if (kind === 'work') setDraft(prefillSet(item, nextSet + 1, last))
-    } finally {
-      setSaving(false)
-    }
-  }
+    })
 
   const isNote = item.kind === 'note'
   const loadType = item.load.type
@@ -53,10 +65,15 @@ export function ExerciseCard({ item, last, logs, status, disabled, onLog, onReso
           <input
             type="checkbox"
             checked={status === 'done'}
-            disabled={disabled}
-            onChange={(e) => onResolve(e.target.checked ? 'done' : null)}
+            disabled={disabled && pending !== 'done'}
+            aria-disabled={pending === 'done' || undefined}
+            onChange={(e) => {
+              const next = e.target.checked ? 'done' : null
+              void track('done', () => onResolve(next))
+            }}
           />
           <span>Hecho</span>
+          {pending === 'done' && <Spinner />}
         </label>
       </header>
 
@@ -99,13 +116,25 @@ export function ExerciseCard({ item, last, logs, status, disabled, onLog, onReso
               )}
               <div className="card__actions">
                 {warmupPending && (
-                  <button type="button" className="btn" disabled={disabled || saving} onClick={() => log('warmup')}>
+                  <BusyButton
+                    className="btn"
+                    pending={pending === 'warmup'}
+                    pendingLabel="Guardando…"
+                    disabled={blocked}
+                    onClick={() => log('warmup')}
+                  >
                     Aproximación ({item.warmup?.sets}×{item.warmup?.reps})
-                  </button>
+                  </BusyButton>
                 )}
-                <button type="button" className="btn btn--primary" disabled={disabled || saving} onClick={() => log('work')}>
+                <BusyButton
+                  className="btn btn--primary"
+                  pending={pending === 'work'}
+                  pendingLabel="Guardando…"
+                  disabled={blocked}
+                  onClick={() => log('work')}
+                >
                   Registrar serie {nextSet}
-                </button>
+                </BusyButton>
               </div>
             </div>
           )}
@@ -114,14 +143,15 @@ export function ExerciseCard({ item, last, logs, status, disabled, onLog, onReso
 
       <footer className="card__footer">
         {item.exerciseId && <Link to={`/ejercicio/${item.exerciseId}`}>Ver evolución</Link>}
-        <button
-          type="button"
+        <BusyButton
           className="btn btn--ghost"
-          disabled={disabled}
-          onClick={() => onResolve(status === 'skipped' ? null : 'skipped')}
+          pending={pending === 'skip'}
+          pendingLabel="Guardando…"
+          disabled={blocked}
+          onClick={() => track('skip', () => onResolve(status === 'skipped' ? null : 'skipped'))}
         >
           {status === 'skipped' ? 'Deshacer salteo' : 'Saltear'}
-        </button>
+        </BusyButton>
       </footer>
     </article>
   )

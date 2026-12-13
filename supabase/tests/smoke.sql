@@ -12,8 +12,8 @@ grant execute on all functions in schema auth to authenticated;
 \ir ../migrations/20261125000001_init.sql
 \ir ../migrations/20261125000002_read_models.sql
 \ir ../migrations/20261125000003_seed_routine.sql
+\ir ../migrations/20261213000001_grant_authenticated.sql
 
-grant select, insert, update, delete on all tables in schema public to authenticated;
 grant execute on all functions in schema public to authenticated;
 -- En Supabase, authenticated ya tiene acceso a extensions.
 grant usage on schema extensions to authenticated;

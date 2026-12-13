@@ -5,6 +5,7 @@ import type { LastPerformance } from '@domain/session/session'
 import { useServices } from '../hooks/services'
 import { LineChartWithTable } from '../components/LineChartWithTable'
 import { formatDate, formatSet } from '../components/format'
+import { ChartPageSkeleton } from '../components/Skeleton'
 
 const METRICS: { kind: MetricKind; label: string; unit: string }[] = [
   { kind: 'maxLoad', label: 'Peso máximo', unit: 'kg' },
@@ -24,7 +25,7 @@ export function ExercisePage() {
     progress.history(exerciseId).then(setHistory)
   }, [progress, exerciseId])
 
-  if (!history) return <p className="status">Cargando…</p>
+  if (!history) return <ChartPageSkeleton label="Cargando la evolución…" />
   const current = METRICS.find((m) => m.kind === metric) ?? METRICS[0]!
 
   return (
