@@ -9,10 +9,10 @@ create role authenticated nologin;
 grant usage on schema auth, public to authenticated;
 grant execute on all functions in schema auth to authenticated;
 
-\ir ../migrations/20261125000001_init.sql
-\ir ../migrations/20261125000002_read_models.sql
-\ir ../migrations/20261125000003_seed_routine.sql
-\ir ../migrations/20261213000001_grant_authenticated.sql
+\ir ../migrations/20261126173620_init.sql
+\ir ../migrations/20261126173633_read_models.sql
+\ir ../migrations/20261126173709_seed_routine.sql
+\ir ../migrations/20261213200326_grant_authenticated.sql
 
 grant execute on all functions in schema public to authenticated;
 -- En Supabase, authenticated ya tiene acceso a extensions.
