@@ -108,6 +108,20 @@ describe('createSupabaseRoutines', () => {
     })
   })
 
+  it('una rutina planificada no manda fecha de inicio, aunque el campo quede vacío', async () => {
+    const rpc = vi.fn(async () => ({ data: 'nueva', error: null }))
+    await createSupabaseRoutines({ rpc } as unknown as SupabaseClient).create({
+      name: 'Rutina #2',
+      trainer: '',
+      goal: '',
+      notes: '',
+      active: false,
+      startedOn: '',
+      days: [{ label: 'A', items: [{ exerciseId: 'e1', name: 'Press de banco plano', load: { type: 'kg' } }] }],
+    })
+    expect(rpc).toHaveBeenCalledWith('create_routine', expect.objectContaining({ p_active: false, p_started_on: null }))
+  })
+
   it('el listado excluye las rutinas eliminadas y las mapea', async () => {
     const { db, calls } = fakeQuery({ data: [row], error: null })
     const list = await createSupabaseRoutines(db).list()

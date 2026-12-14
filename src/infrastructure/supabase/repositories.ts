@@ -99,7 +99,8 @@ export function createSupabaseRoutines(db: SupabaseClient): RoutineRepository {
         await db.rpc('create_routine', {
           p_routine: toRoutinePayload(draft),
           p_active: draft.active,
-          p_started_on: draft.startedOn,
+          // Solo cuenta si queda activa; una planificada puede tener el campo vacío, que no es una fecha válida.
+          p_started_on: draft.active ? draft.startedOn : null,
         }),
       )
       return id as string
