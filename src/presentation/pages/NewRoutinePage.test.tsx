@@ -186,6 +186,23 @@ describe('NewRoutinePage', () => {
     expect(document.activeElement).toBe(date)
   })
 
+  it('un día sin letra o con la letra repetida muestra el error junto a ese día y enfoca el primero', async () => {
+    const saved = renderPage()
+    await screen.findByLabelText('Nombre')
+    const [, second, third] = screen.getAllByRole('textbox', { name: /^Día \d+$/ })
+    fireEvent.change(second!, { target: { value: ' ' } })
+    fireEvent.change(third!, { target: { value: 'a' } })
+    save()
+    const empty = await screen.findByText('Poné la letra del día.')
+    const repeated = screen.getByText('Esa letra ya la usa otro día.')
+    expect(second!.getAttribute('aria-invalid')).toBe('true')
+    expect(second!.getAttribute('aria-describedby')).toBe(empty.id)
+    expect(third!.getAttribute('aria-invalid')).toBe('true')
+    expect(third!.getAttribute('aria-describedby')).toBe(repeated.id)
+    expect(document.activeElement).toBe(second)
+    expect(saved).toEqual([])
+  })
+
   it('si falla al guardar lo avisa en el formulario', async () => {
     renderPage({ create: () => Promise.reject(new Error('sin conexión')) })
     await screen.findByLabelText('Nombre')

@@ -4,11 +4,19 @@ import { addDay, removeDay, type DraftDay, type DraftItem, type RoutineDraft, ty
 import { InvalidRoutineDraftError } from '@application/use-cases/routine-use-cases'
 import { BusyButton } from './BusyButton'
 
+type FieldError = Exclude<keyof RoutineDraftErrors, 'dayLabels'>
+type DayLabelError = NonNullable<RoutineDraftErrors['dayLabels']>[number]
+
 const ERROR_MESSAGES = {
   name: 'Poné un nombre a la rutina.',
   days: 'Agregá al menos un ejercicio en algún día.',
   startedOn: 'Elegí la fecha de inicio.',
-} as const satisfies Record<keyof RoutineDraftErrors, string>
+} as const satisfies Record<FieldError, string>
+
+const DAY_LABEL_MESSAGES = {
+  required: 'Poné la letra del día.',
+  duplicate: 'Esa letra ya la usa otro día.',
+} as const satisfies Record<DayLabelError, string>
 
 const SAVE_FAILED = 'No se pudo guardar. Probá de nuevo.'
 
@@ -28,20 +36,30 @@ export function RoutineDraftForm({ initial, onSave }: RoutineDraftFormProps) {
   const nameRef = useRef<HTMLInputElement>(null)
   const daysRef = useRef<HTMLFieldSetElement>(null)
   const startedOnRef = useRef<HTMLInputElement>(null)
+  const dayLabelRefs = useRef<(HTMLInputElement | null)[]>([])
 
   // Después de cada intento fallido, el foco va al primer campo con error (ya con su mensaje en pantalla).
   useEffect(() => {
-    const first = errors.name ? nameRef : errors.days ? daysRef : errors.startedOn ? startedOnRef : null
-    first?.current?.focus()
+    const firstDay = errors.dayLabels && Math.min(...Object.keys(errors.dayLabels).map(Number))
+    const first = errors.name
+      ? nameRef.current
+      : firstDay !== undefined
+        ? dayLabelRefs.current[firstDay]
+        : errors.days
+          ? daysRef.current
+          : errors.startedOn
+            ? startedOnRef.current
+            : null
+    first?.focus()
   }, [errors])
 
   const update = (changes: Partial<RoutineDraft>) => setDraft((current) => ({ ...current, ...changes }))
   const updateDay = (index: number, day: DraftDay) => update({ days: draft.days.map((d, i) => (i === index ? day : d)) })
 
   /** Props de accesibilidad de un campo: inválido y descrito por su mensaje. */
-  const invalid = (field: keyof RoutineDraftErrors) =>
+  const invalid = (field: FieldError) =>
     errors[field] ? { 'aria-invalid': true, 'aria-describedby': `${id}-${field}-error` } : {}
-  const fieldError = (field: keyof RoutineDraftErrors) =>
+  const fieldError = (field: FieldError) =>
     errors[field] && (
       <p id={`${id}-${field}-error`} className="field-error">
         {ERROR_MESSAGES[field]}
@@ -114,6 +132,10 @@ export function RoutineDraftForm({ initial, onSave }: RoutineDraftFormProps) {
               key={index}
               day={day}
               position={index + 1}
+              labelError={errors.dayLabels?.[index]}
+              labelRef={(input) => {
+                dayLabelRefs.current[index] = input
+              }}
               onChange={(changed) => updateDay(index, changed)}
               onRemove={() => update({ days: removeDay(draft.days, index) })}
             />
@@ -162,13 +184,16 @@ export function RoutineDraftForm({ initial, onSave }: RoutineDraftFormProps) {
 interface DraftDayFieldsProps {
   readonly day: DraftDay
   readonly position: number
+  readonly labelError?: DayLabelError
+  readonly labelRef: (input: HTMLInputElement | null) => void
   readonly onChange: (day: DraftDay) => void
   readonly onRemove: () => void
 }
 
 /** Un día del borrador: su nombre, quitarlo y sus ejercicios. */
-function DraftDayFields({ day, position, onChange, onRemove }: DraftDayFieldsProps) {
+function DraftDayFields({ day, position, labelError, labelRef, onChange, onRemove }: DraftDayFieldsProps) {
   const inputId = useId()
+  const errorId = `${inputId}-error`
   const name = day.label.trim() || `${position}`
   return (
     <li className="draft-day">
@@ -176,11 +201,22 @@ function DraftDayFields({ day, position, onChange, onRemove }: DraftDayFieldsPro
         <label htmlFor={inputId} className="draft-day__label">
           Día {position}
         </label>
-        <input id={inputId} value={day.label} onChange={(e) => onChange({ ...day, label: e.target.value })} />
+        <input
+          ref={labelRef}
+          id={inputId}
+          value={day.label}
+          onChange={(e) => onChange({ ...day, label: e.target.value })}
+          {...(labelError && { 'aria-invalid': true, 'aria-describedby': errorId })}
+        />
         <button type="button" className="btn btn--ghost draft-day__remove" aria-label={`Quitar el día ${name}`} onClick={onRemove}>
           Quitar
         </button>
       </div>
+      {labelError && (
+        <p id={errorId} className="field-error">
+          {DAY_LABEL_MESSAGES[labelError]}
+        </p>
+      )}
       {day.items.length === 0 ? (
         <p className="form__hint">Todavía no tiene ejercicios.</p>
       ) : (
