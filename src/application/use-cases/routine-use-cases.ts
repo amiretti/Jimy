@@ -1,15 +1,52 @@
 import { sortRoutines } from '@domain/routine/routine'
-import type { RoutineRepository } from '../ports/ports'
+import {
+  draftFromRoutine,
+  hasErrors,
+  newRoutineDraft,
+  validateRoutineDraft,
+  type RoutineDraft,
+  type RoutineDraftErrors,
+} from '@domain/routine/routine-draft'
+import type { ExerciseCatalog, RoutineRepository } from '../ports/ports'
 
 export interface RoutineDeps {
   readonly routines: RoutineRepository
+  readonly catalog: ExerciseCatalog
+  /** Fecha local del usuario (YYYY-MM-DD). */
+  readonly today: () => string
+}
+
+/** La rutina no cumple las reglas para guardarse; `errors` dice qué campo falla. */
+export class InvalidRoutineDraftError extends Error {
+  constructor(readonly errors: RoutineDraftErrors) {
+    super('La rutina tiene datos inválidos.')
+    this.name = 'InvalidRoutineDraftError'
+  }
 }
 
 /** Casos de uso de la gestión de rutinas (épica #3). */
-export function createRoutineUseCases({ routines }: RoutineDeps) {
+export function createRoutineUseCases({ routines, catalog, today }: RoutineDeps) {
   return {
     listRoutines: async () => sortRoutines(await routines.list()),
     getRoutine: (routineId: string) => routines.get(routineId),
+
+    /** Rutina nueva en blanco, o a partir de otra si se indica y existe. */
+    newRoutineDraft: async (fromRoutineId?: string): Promise<RoutineDraft> => {
+      const [number, source] = await Promise.all([routines.nextNumber(), fromRoutineId ? routines.get(fromRoutineId) : null])
+      return source ? draftFromRoutine(source, number, today()) : newRoutineDraft(number, today())
+    },
+
+    /** Valida con las reglas del dominio antes de guardar; devuelve el id de la rutina creada. */
+    createRoutine: async (draft: RoutineDraft): Promise<string> => {
+      const errors = validateRoutineDraft(draft)
+      if (hasErrors(errors)) throw new InvalidRoutineDraftError(errors)
+      return routines.create(draft)
+    },
+
+    searchExercises: async (query: string) => {
+      const term = query.trim()
+      return term === '' ? [] : catalog.search(term)
+    },
   }
 }
 

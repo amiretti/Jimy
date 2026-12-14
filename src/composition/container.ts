@@ -2,6 +2,7 @@ import { createSupabase } from '@infrastructure/supabase/client'
 import {
   createSupabaseAuth,
   createSupabaseBodyWeights,
+  createSupabaseCatalog,
   createSupabasePerformance,
   createSupabaseRoutines,
   createSupabaseSessions,
@@ -23,7 +24,12 @@ export function createServices(): Services {
       sessions: createSupabaseSessions(db),
       performance,
     }),
-    routines: createRoutineUseCases({ routines }),
+    routines: createRoutineUseCases({
+      routines,
+      catalog: createSupabaseCatalog(db),
+      // La fecha local del usuario, no la UTC.
+      today: () => new Date().toLocaleDateString('sv-SE'),
+    }),
     progress: createProgressUseCases({ performance, bodyWeights: createSupabaseBodyWeights(db) }),
   }
 }

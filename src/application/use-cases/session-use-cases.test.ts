@@ -37,6 +37,8 @@ function fakes() {
     duplicate: async () => routine,
     activate: async () => {},
     seedInitial: async () => {},
+    nextNumber: async () => 2,
+    create: async () => 'nueva',
   }
   const sessions: SessionRepository = {
     start: async (dayId) => (session = { id: 's1', routineDayId: dayId, startedAt: '2026-11-25T10:00:00Z' }),
