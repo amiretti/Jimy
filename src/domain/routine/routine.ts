@@ -60,6 +60,31 @@ export interface Routine {
   readonly days: readonly RoutineDay[]
 }
 
+export type RoutineStatus = 'planned' | 'active' | 'ended'
+
+/** Planificada si nunca se empezó; finalizada si se entrenó y se cambió por otra. */
+export function routineStatus(routine: Pick<Routine, 'active' | 'startedOn'>): RoutineStatus {
+  if (routine.active) return 'active'
+  return routine.startedOn ? 'ended' : 'planned'
+}
+
+const STATUS_ORDER: Record<RoutineStatus, number> = { active: 0, planned: 1, ended: 2 }
+
+/**
+ * Orden del listado: la activa, después las planificadas y al final las finalizadas.
+ * Dentro de cada grupo, de la más nueva a la más vieja (fecha de fin y, si empata, número).
+ */
+export function sortRoutines<T extends Pick<Routine, 'active' | 'startedOn' | 'endedOn' | 'number'>>(
+  routines: readonly T[],
+): T[] {
+  return [...routines].sort(
+    (a, b) =>
+      STATUS_ORDER[routineStatus(a)] - STATUS_ORDER[routineStatus(b)] ||
+      (b.endedOn ?? '').localeCompare(a.endedOn ?? '') ||
+      b.number - a.number,
+  )
+}
+
 /** Sugiere el día que sigue al último entrenado (A → B → C → A). */
 export function suggestNextDay(days: readonly RoutineDay[], lastDayId?: string): RoutineDay | undefined {
   const ordered = [...days].sort((a, b) => a.position - b.position)

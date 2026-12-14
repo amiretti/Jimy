@@ -475,6 +475,68 @@ h3 {
 }
 
 /* Navegación inferior */
+/* Rutinas: la tarjeta entera abre el detalle; la activa lleva borde teal y la etiqueta "Activa". */
+.routine-card {
+  position: relative;
+}
+.routine-card--active {
+  border: 2px solid var(--color-border-secondary);
+}
+.routine-card__link {
+  color: inherit;
+  text-decoration: none;
+}
+.routine-card__link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.routine-card__link:focus-visible {
+  outline: none;
+}
+.routine-card:focus-within {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.badge--muted {
+  background: transparent;
+  color: var(--color-muted);
+  border-color: var(--color-border-control);
+}
+.meta {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-3) 0 0;
+}
+.meta dt {
+  color: var(--color-muted);
+}
+.meta dd {
+  margin: 0;
+}
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  color: var(--color-link);
+}
+.day {
+  margin-top: var(--space-6);
+}
+.day__items {
+  display: grid;
+  gap: var(--space-3);
+  padding-left: var(--space-6);
+}
+.day__items li {
+  display: grid;
+}
+.day__item-name {
+  font-weight: 600;
+}
+
 .bottom-nav {
   position: fixed;
   inset: auto 0 0;

@@ -32,6 +32,8 @@ function fakes() {
   const manual = new Map<string, ItemStatus | null>()
   const routines: RoutineRepository = {
     getActive: async () => routine,
+    list: async () => [routine],
+    get: async () => routine,
     duplicate: async () => routine,
     activate: async () => {},
     seedInitial: async () => {},

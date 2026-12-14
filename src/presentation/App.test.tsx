@@ -34,10 +34,10 @@ describe('App', () => {
     expect(within(screen.getByRole('banner')).getByRole('link', { name: 'Tu cuenta: Ana Pérez' })).toBe(link)
   })
 
-  it('la navegación inferior queda solo para navegar: Hoy y Peso, sin Salir', async () => {
+  it('la navegación inferior queda solo para navegar: Hoy, Rutinas y Peso, sin Salir', async () => {
     renderApp()
     const nav = await screen.findByRole('navigation', { name: 'Principal' })
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Hoy', 'Peso'])
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Hoy', 'Rutinas', 'Peso'])
     expect(within(nav).queryByRole('button', { name: 'Salir' })).toBeNull()
   })
 })

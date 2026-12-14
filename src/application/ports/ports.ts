@@ -22,6 +22,10 @@ export interface AuthPort {
 
 export interface RoutineRepository {
   getActive(): Promise<Routine | null>
+  /** Rutinas del usuario, sin las eliminadas. */
+  list(): Promise<Routine[]>
+  /** Detalle de una rutina; `null` si no existe o está eliminada. */
+  get(routineId: string): Promise<Routine | null>
   /** Copia días e ítems de la rutina activa en una nueva (inactiva hasta confirmar). */
   duplicate(routineId: string, name: string): Promise<Routine>
   /** Activa la rutina y archiva la anterior. */

@@ -63,6 +63,16 @@ export function createSupabaseRoutines(db: SupabaseClient): RoutineRepository {
       const row = unwrap(await db.from('routines').select(ROUTINE_SELECT).eq('active', true).maybeSingle<RoutineRow>())
       return row ? toRoutine(row) : null
     },
+    async list() {
+      const rows = unwrap(await db.from('routines').select(ROUTINE_SELECT).is('deleted_at', null).returns<RoutineRow[]>())
+      return rows.map(toRoutine)
+    },
+    async get(routineId) {
+      const row = unwrap(
+        await db.from('routines').select(ROUTINE_SELECT).eq('id', routineId).is('deleted_at', null).maybeSingle<RoutineRow>(),
+      )
+      return row ? toRoutine(row) : null
+    },
     async duplicate(routineId, name) {
       const id = unwrap(await db.rpc('duplicate_routine', { p_routine_id: routineId, p_name: name })) as string
       return byId(id)
