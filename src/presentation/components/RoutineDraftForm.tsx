@@ -45,9 +45,17 @@ export function RoutineDraftForm({ initial, onSave }: RoutineDraftFormProps) {
   const daysRef = useRef<HTMLFieldSetElement>(null)
   const startedOnRef = useRef<HTMLInputElement>(null)
   const dayLabelRefs = useRef<(HTMLInputElement | null)[]>([])
+  // Los días no tienen id hasta guardarse: cada uno lleva una clave propia para que, al quitar uno,
+  // lo que se está escribiendo en los demás (búsqueda, editores abiertos) no pase a otro día.
+  const nextDayKey = useRef(initial.days.length)
+  const [dayKeys, setDayKeys] = useState(() => initial.days.map((_, i) => i))
+  // El foco se mueve solo después de un intento de guardar, no cuando cambian los errores por otra causa.
+  const focusFirstError = useRef(false)
 
   // Después de cada intento fallido, el foco va al primer campo con error (ya con su mensaje en pantalla).
   useEffect(() => {
+    if (!focusFirstError.current) return
+    focusFirstError.current = false
     const firstDay = errors.dayLabels && Math.min(...Object.keys(errors.dayLabels).map(Number))
     const first = errors.name
       ? nameRef.current
@@ -83,7 +91,10 @@ export function RoutineDraftForm({ initial, onSave }: RoutineDraftFormProps) {
       await onSave(draft)
       setErrors({})
     } catch (err) {
-      if (err instanceof InvalidRoutineDraftError) setErrors(err.errors)
+      if (err instanceof InvalidRoutineDraftError) {
+        focusFirstError.current = true
+        setErrors(err.errors)
+      }
       else {
         setErrors({})
         setFormError(SAVE_FAILED)
@@ -136,8 +147,7 @@ export function RoutineDraftForm({ initial, onSave }: RoutineDraftFormProps) {
         <ol className="draft-days__list">
           {draft.days.map((day, index) => (
             <DraftDayFields
-              // Los días no tienen id hasta guardarse: la posición los identifica.
-              key={index}
+              key={dayKeys[index]}
               day={day}
               position={index + 1}
               labelError={errors.dayLabels?.[index]}
@@ -147,13 +157,21 @@ export function RoutineDraftForm({ initial, onSave }: RoutineDraftFormProps) {
               onChange={(changed) => updateDay(index, changed)}
               onRemove={() => {
                 update({ days: removeDay(draft.days, index) })
+                setDayKeys((keys) => keys.filter((_, i) => i !== index))
                 // Los errores de letra van por posición: al quitar un día dejarían de corresponder.
                 setErrors((current) => ({ ...current, dayLabels: undefined }))
               }}
             />
           ))}
         </ol>
-        <button type="button" className="btn btn--secondary draft-days__add" onClick={() => update({ days: addDay(draft.days) })}>
+        <button
+          type="button"
+          className="btn btn--secondary draft-days__add"
+          onClick={() => {
+            update({ days: addDay(draft.days) })
+            setDayKeys((keys) => [...keys, nextDayKey.current++])
+          }}
+        >
           Agregar día
         </button>
       </fieldset>

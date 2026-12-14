@@ -254,6 +254,27 @@ describe('NewRoutinePage', () => {
     }
   })
 
+  it('al quitar un día, lo que se estaba escribiendo en los otros días se queda en su día', async () => {
+    renderPage({ draft: blank })
+    await screen.findByLabelText('Nombre')
+    searchIn('B', 'press')
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar el día A' }))
+    expect((screen.getByRole('searchbox', { name: 'Buscar ejercicio para el día B' }) as HTMLInputElement).value).toBe('press')
+    expect((screen.getByRole('searchbox', { name: 'Buscar ejercicio para el día C' }) as HTMLInputElement).value).toBe('')
+  })
+
+  it('quitar un día no mueve el foco a un campo con error', async () => {
+    renderPage()
+    const name = await screen.findByLabelText('Nombre')
+    fireEvent.change(name, { target: { value: ' ' } })
+    save()
+    await screen.findByText('Poné un nombre a la rutina.')
+    const add = screen.getByRole('button', { name: 'Agregar día' })
+    add.focus()
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar el día C' }))
+    expect(document.activeElement).toBe(add)
+  })
+
   it('si falla al guardar lo avisa en el formulario', async () => {
     renderPage({ create: () => Promise.reject(new Error('sin conexión')) })
     await screen.findByLabelText('Nombre')
