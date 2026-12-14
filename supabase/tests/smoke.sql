@@ -17,6 +17,7 @@ grant execute on all functions in schema auth to authenticated;
 \ir ../migrations/20261213200326_grant_authenticated.sql
 \ir ../migrations/20261213210143_keepalive.sql
 \ir ../migrations/20261213211500_routine_model.sql
+\ir ../migrations/20261214140000_create_routine.sql
 
 grant execute on all functions in schema public to authenticated;
 -- En Supabase, authenticated ya tiene acceso a extensions.
@@ -105,6 +106,70 @@ do $$ begin
   raise notice 'usuario 2 (RLS): OK';
 end $$;
 
+-- Crear una rutina (#5): número siguiente, alta atómica con días e ítems, y activación opcional.
+do $$
+declare
+  bench uuid; squat uuid; r_plan uuid; r_a uuid; r_b uuid; deleted uuid; n int;
+begin
+  select id into bench from exercises where slug = 'press-de-banco-plano';
+  select id into squat from exercises where name = 'Sentadilla búlgara';
+  assert next_routine_number() = 2, 'next_routine_number: el usuario 2 ya tiene la rutina 1';
+
+  r_plan := create_routine(jsonb_build_object(
+    'name', '  ', 'trainer', ' Profe Ana ', 'goal', '', 'notes', 'Descanso 90 s',
+    'days', jsonb_build_array(
+      jsonb_build_object('label', 'A', 'items', jsonb_build_array(
+        jsonb_build_object('exercise_id', bench, 'sets_min', 4, 'sets_max', 4, 'reps_min', 8, 'reps_max', 10,
+                           'load_type', 'kg', 'load_min', 40, 'warmup_sets', 2, 'warmup_reps', 12, 'notes', 'Bajar lento'),
+        jsonb_build_object('exercise_id', squat, 'sets_min', 3, 'duration_min_s', 30))),
+      jsonb_build_object('label', 'B', 'items', '[]'::jsonb))));
+  assert (select (number, name, trainer, goal, notes, active, started_on) is not distinct from
+                 (2, 'Rutina #2', 'Profe Ana', null::text, 'Descanso 90 s', false, null::date)
+          from routines where id = r_plan), 'create_routine: nombre por defecto, campos limpios y planificada';
+  assert (select array_agg(label order by position) from routine_days where routine_id = r_plan) = array['A', 'B'],
+    'create_routine: los días respetan el orden';
+  assert (select (i.position, i.kind, i.name, i.sets_min, i.sets_max, i.reps_min, i.reps_max, i.load_type, i.load_min,
+                  i.warmup_sets, i.warmup_reps, i.notes)
+                 is not distinct from (0, 'exercise'::item_kind, e.name, 4, 4, 8, 10, 'kg'::load_type, 40::numeric, 2, 12, 'Bajar lento')
+          from routine_items i join routine_days d on d.id = i.day_id join exercises e on e.id = i.exercise_id
+          where d.routine_id = r_plan and i.exercise_id = bench), 'create_routine: prescripción y nombre del catálogo';
+  assert (select (i.position, i.duration_min_s, i.load_type) = (1, 30, e.default_load_type)
+          from routine_items i join routine_days d on d.id = i.day_id join exercises e on e.id = i.exercise_id
+          where d.routine_id = r_plan and i.exercise_id = squat), 'create_routine: sin tipo de carga usa el del catálogo';
+
+  r_a := create_routine(jsonb_build_object('name', 'Fuerza', 'days', jsonb_build_array(
+    jsonb_build_object('label', 'A', 'items', jsonb_build_array(jsonb_build_object('exercise_id', bench))))),
+    true, '2026-12-14');
+  assert (select (active, started_on, ended_on) is not distinct from (true, date '2026-12-14', null::date) from routines where id = r_a),
+    'create_routine: activa desde la fecha elegida';
+  r_b := create_routine(jsonb_build_object('name', 'Hipertrofia', 'days', jsonb_build_array(
+    jsonb_build_object('label', 'A', 'items', jsonb_build_array(jsonb_build_object('exercise_id', squat))))),
+    true, '2026-12-20');
+  assert (select (active, ended_on) is not distinct from (false, date '2026-12-20') from routines where id = r_a),
+    'create_routine: la activa anterior termina cuando empieza la nueva';
+  assert (select count(*) from routines where active) = 1, 'create_routine: una sola activa';
+
+  select count(*) into n from routines;
+  begin
+    perform create_routine(jsonb_build_object('name', 'Vacía', 'days', jsonb_build_array(
+      jsonb_build_object('label', 'A', 'items', '[]'::jsonb))));
+    raise exception 'create_routine: aceptó una rutina sin ejercicios';
+  exception when check_violation then null;
+  end;
+  begin
+    perform create_routine(jsonb_build_object('name', 'Fantasma', 'days', jsonb_build_array(
+      jsonb_build_object('label', 'A', 'items', jsonb_build_array(jsonb_build_object('exercise_id', bench))),
+      jsonb_build_object('label', 'B', 'items', jsonb_build_array(jsonb_build_object('exercise_id', gen_random_uuid()))))));
+    raise exception 'create_routine: aceptó un ejercicio que no está en el catálogo';
+  exception when not_null_violation then null;
+  end;
+  assert (select count(*) from routines) = n, 'create_routine: un alta fallida no deja una rutina a medias';
+
+  update routines set deleted_at = now() where id = r_plan;
+  assert next_routine_number() = 5, 'next_routine_number: cuenta las rutinas eliminadas';
+  raise notice 'crear rutina: OK';
+end $$;
+
 select set_config('request.jwt.claims', '{"app_metadata":{"role":"admin"}}', false);
 do $$ begin
   insert into exercises (name, slug) values ('Prueba admin', 'prueba-admin');
@@ -119,6 +184,16 @@ do $$ begin
   begin
     perform 1 from exercises;
     raise exception 'anon: pudo leer el catálogo';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform next_routine_number();
+    raise exception 'anon: pudo llamar a next_routine_number';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform create_routine('{}');
+    raise exception 'anon: pudo llamar a create_routine';
   exception when insufficient_privilege then null;
   end;
   raise notice 'anon (keepalive): OK';
