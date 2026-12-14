@@ -24,6 +24,9 @@ import {
 const ROUTINE_SELECT =
   'id, number, name, started_on, ended_on, trainer, goal, notes, active, routine_days ( id, label, position, routine_items ( * ) )'
 
+/** Los ids de la base son UUID: un id con otro formato no puede existir. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 const toAuthUser = (user: User | null | undefined): AuthUser | null =>
   user
     ? {
@@ -61,6 +64,18 @@ export function createSupabaseRoutines(db: SupabaseClient): RoutineRepository {
   return {
     async getActive() {
       const row = unwrap(await db.from('routines').select(ROUTINE_SELECT).eq('active', true).maybeSingle<RoutineRow>())
+      return row ? toRoutine(row) : null
+    },
+    async list() {
+      const rows = unwrap(await db.from('routines').select(ROUTINE_SELECT).is('deleted_at', null).returns<RoutineRow[]>())
+      return rows.map(toRoutine)
+    },
+    async get(routineId) {
+      // Un id mal formado (por ejemplo, tipeado en la URL) haría fallar la consulta: es una rutina que no existe.
+      if (!UUID.test(routineId)) return null
+      const row = unwrap(
+        await db.from('routines').select(ROUTINE_SELECT).eq('id', routineId).is('deleted_at', null).maybeSingle<RoutineRow>(),
+      )
       return row ? toRoutine(row) : null
     },
     async duplicate(routineId, name) {

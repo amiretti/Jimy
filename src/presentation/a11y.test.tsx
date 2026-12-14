@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { cleanup, render, screen } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import axe from 'axe-core'
 import { LoginPage } from './pages/LoginPage'
 import { ProgressBar } from './components/ProgressBar'
@@ -9,7 +9,10 @@ import { BusyButton } from './components/BusyButton'
 import { AppHeader } from './components/AppHeader'
 import { AccountPage } from './pages/AccountPage'
 import { ChartPageSkeleton } from './components/Skeleton'
-import type { RoutineItem } from '@domain/routine/routine'
+import type { Routine, RoutineItem } from '@domain/routine/routine'
+import { ServicesProvider, type Services } from './hooks/services'
+import { RoutinesPage } from './pages/RoutinesPage'
+import { RoutinePage } from './pages/RoutinePage'
 
 afterEach(cleanup)
 
@@ -73,6 +76,40 @@ describe('accesibilidad (axe-core)', () => {
         Registrar serie 1
       </BusyButton>,
     )
+    expect(await violations(container)).toEqual([])
+  })
+
+  const routines: Routine[] = [
+    { id: 'r1', number: 1, name: 'Rutina noviembre', startedOn: '2026-11-23', trainer: 'Juan', active: true, days: [{ id: 'd1', label: 'A', position: 0, items: [item] }] },
+    { id: 'r2', number: 2, name: 'Rutina #2', active: false, days: [] },
+  ]
+  const services = {
+    routines: { listRoutines: async () => routines, getRoutine: async () => routines[0] },
+  } as unknown as Services
+
+  it('mis rutinas', async () => {
+    const { container } = render(
+      <ServicesProvider services={services}>
+        <MemoryRouter>
+          <RoutinesPage />
+        </MemoryRouter>
+      </ServicesProvider>,
+    )
+    await screen.findByRole('link', { name: 'Rutina #2' })
+    expect(await violations(container)).toEqual([])
+  })
+
+  it('detalle de una rutina', async () => {
+    const { container } = render(
+      <ServicesProvider services={services}>
+        <MemoryRouter initialEntries={['/rutinas/r1']}>
+          <Routes>
+            <Route path="/rutinas/:routineId" element={<RoutinePage />} />
+          </Routes>
+        </MemoryRouter>
+      </ServicesProvider>,
+    )
+    await screen.findByRole('region', { name: 'Día A' })
     expect(await violations(container)).toEqual([])
   })
 })

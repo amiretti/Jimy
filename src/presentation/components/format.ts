@@ -13,3 +13,6 @@ export function formatDate(isoDate: string): string {
   const [y, m, d] = isoDate.slice(0, 10).split('-')
   return `${d}/${m}/${y?.slice(2)}`
 }
+
+/** "1 día", "3 días". */
+export const daysLabel = (count: number) => `${count} ${count === 1 ? 'día' : 'días'}`
