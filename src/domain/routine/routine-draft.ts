@@ -37,7 +37,7 @@ export type RoutineDraftErrors = {
   readonly startedOn?: 'required'
 }
 
-/** Los días se nombran A, B, C… según su posición. */
+/** Letras de los días: A, B, C… */
 const dayLabel = (index: number) => String.fromCharCode(65 + index)
 
 /** Nombre por defecto: el número que sigue para el usuario. */
@@ -90,8 +90,12 @@ export function draftFromRoutine(source: Routine, nextNumber: number, today: str
   }
 }
 
+/** Agrega un día con la primera letra libre, así no se repite después de quitar uno. */
 export function addDay(days: readonly DraftDay[]): DraftDay[] {
-  return [...days, { label: dayLabel(days.length), items: [] }]
+  const used = new Set(days.map((day) => day.label))
+  let index = 0
+  while (used.has(dayLabel(index))) index++
+  return [...days, { label: dayLabel(index), items: [] }]
 }
 
 export function removeDay(days: readonly DraftDay[], index: number): DraftDay[] {

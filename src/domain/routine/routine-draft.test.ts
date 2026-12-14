@@ -42,6 +42,11 @@ describe('addDay y removeDay', () => {
     expect(days.map((d) => d.label)).toEqual(['A', 'B', 'C', 'D'])
   })
 
+  it('después de quitar un día, el nuevo usa la primera letra libre y no repite', () => {
+    const days = addDay(removeDay(newRoutineDraft(1, '2026-12-14').days, 1))
+    expect(days.map((d) => d.label)).toEqual(['A', 'C', 'B'])
+  })
+
   it('quita el día indicado sin tocar los demás', () => {
     const days = removeDay(newRoutineDraft(1, '2026-12-14').days, 1)
     expect(days.map((d) => d.label)).toEqual(['A', 'C'])
