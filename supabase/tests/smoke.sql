@@ -191,5 +191,10 @@ do $$ begin
     raise exception 'anon: pudo llamar a next_routine_number';
   exception when insufficient_privilege then null;
   end;
+  begin
+    perform create_routine('{}');
+    raise exception 'anon: pudo llamar a create_routine';
+  exception when insufficient_privilege then null;
+  end;
   raise notice 'anon (keepalive): OK';
 end $$;

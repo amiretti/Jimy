@@ -76,7 +76,8 @@ begin
 end $$;
 
 -- Only logged-in users: anon does not create routines.
-revoke execute on function next_routine_number() from public;
-revoke execute on function create_routine(jsonb, boolean, date) from public;
+-- Hosted Supabase can grant anon execute on new functions directly, so revoking from public is not enough.
+revoke execute on function next_routine_number() from public, anon;
+revoke execute on function create_routine(jsonb, boolean, date) from public, anon;
 grant execute on function next_routine_number() to authenticated;
 grant execute on function create_routine(jsonb, boolean, date) to authenticated;
