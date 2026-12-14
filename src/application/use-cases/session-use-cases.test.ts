@@ -8,7 +8,8 @@ import { createSessionUseCases } from './session-use-cases'
 const routine: Routine = {
   id: 'r1',
   name: 'Rutina noviembre',
-  validFrom: '2026-11-23',
+  number: 1,
+  startedOn: '2026-11-23',
   active: true,
   days: [
     {

@@ -16,6 +16,7 @@ grant execute on all functions in schema auth to authenticated;
 \ir ../migrations/20261126173709_seed_routine.sql
 \ir ../migrations/20261213200326_grant_authenticated.sql
 \ir ../migrations/20261213210143_keepalive.sql
+\ir ../migrations/20261213211500_routine_model.sql
 
 grant execute on all functions in schema public to authenticated;
 -- En Supabase, authenticated ya tiene acceso a extensions.
@@ -28,9 +29,11 @@ select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111
 
 do $$
 declare
-  r_old uuid; r_new uuid; s uuid; bench uuid; n int;
+  r_old uuid; r_new uuid; r_x uuid; s uuid; bench uuid; n int;
 begin
   r_old := seed_initial_routine();
+  assert (select (number, name, started_on, ended_on, active) is not distinct from (1, 'Rutina noviembre 2026', date '2026-11-23', null::date, true)
+          from routines where id = r_old), 'seed: número 1, inicio 23/11, activa y sin fin';
   select count(*) into n from routine_items i join routine_days d on d.id = i.day_id where d.routine_id = r_old;
   assert n = 31, format('seed: esperaba 31 ítems, hay %s', n);
   assert not exists (select 1 from routine_items where kind = 'exercise' and exercise_id is null), 'seed: ítems sin ejercicio';
@@ -50,8 +53,39 @@ begin
   r_new := duplicate_routine(r_old, 'Rutina diciembre');
   select count(*) into n from routine_items i join routine_days d on d.id = i.day_id where d.routine_id = r_new;
   assert n = 31, format('duplicar: esperaba 31 ítems, hay %s', n);
-  perform activate_routine(r_new);
+  assert (select (number, started_on, ended_on) is not distinct from (2, null::date, null::date) from routines where id = r_new),
+    'duplicar: la copia queda planificada (sin fechas) con el número 2';
+
+  perform activate_routine(r_new, '2026-12-13');
   assert (select active from routines where id = r_new) and not (select active from routines where id = r_old), 'activar/archivar';
+  assert (select ended_on from routines where id = r_old) = '2026-12-13', 'activar: la anterior recibe la fecha de fin';
+  assert (select (started_on, ended_on) is not distinct from (date '2026-12-13', null::date) from routines where id = r_new),
+    'activar: la nueva recibe la fecha de inicio y no tiene fin';
+
+  insert into routines (name) values (null) returning id into r_x;
+  assert (select (number, name) = (3, 'Rutina #3') from routines where id = r_x), 'nombre por defecto: Rutina #3';
+  insert into routines (name) values ('  ') returning id into r_x;
+  assert (select name from routines where id = r_x) = 'Rutina #4', 'nombre en blanco: Rutina #4';
+  insert into routines (name, number) values ('Pisando el número', 1) returning id into r_x;
+  assert (select number from routines where id = r_x) = 5, 'el número lo asigna la base, no el cliente';
+  update routines set number = 99 where id = r_x;
+  assert (select number from routines where id = r_x) = 5, 'el número no se puede cambiar';
+  begin
+    delete from routines where id = r_x;
+    raise exception 'una rutina no se puede borrar de verdad (el delete es lógico)';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    update routines set ended_on = '2026-12-01' where id = r_new;
+    raise exception 'invariante: una rutina activa no puede tener fecha de fin';
+  exception when check_violation then null;
+  end;
+  begin
+    update routines set started_on = '2026-12-10', ended_on = '2026-12-01' where id = r_x;
+    raise exception 'invariante: el fin no puede ser anterior al inicio';
+  exception when check_violation then null;
+  end;
 
   begin
     insert into exercises (name, slug) values ('X', 'x');
@@ -66,6 +100,8 @@ do $$ begin
   assert (select count(*) from routines) = 0, 'RLS: el usuario 2 ve rutinas ajenas';
   assert (select count(*) from set_logs) = 0, 'RLS: el usuario 2 ve series ajenas';
   assert (select count(*) from exercises) > 0, 'el catálogo es visible para todos';
+  insert into routines (name) values (null);
+  assert (select (number, name) = (1, 'Rutina #1') from routines), 'la numeración es por usuario';
   raise notice 'usuario 2 (RLS): OK';
 end $$;
 
