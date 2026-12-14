@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { Routine } from './routine'
+import type { Exercise } from '../catalog/exercise'
 import {
   addDay,
   draftFromRoutine,
+  draftItemFromExercise,
   newRoutineDraft,
   removeDay,
   validateRoutineDraft,
@@ -148,5 +150,19 @@ describe('validateRoutineDraft', () => {
 
   it('si queda planificada no mira la fecha de inicio', () => {
     expect(validateRoutineDraft(draft({ active: false, startedOn: '' }))).toEqual({})
+  })
+})
+
+describe('draftItemFromExercise', () => {
+  it('agrega el ejercicio del catálogo con su carga por defecto y sin prescripción', () => {
+    const exercise: Exercise = {
+      id: 'e7',
+      name: 'Plancha',
+      slug: 'plancha',
+      aliases: ['plank'],
+      muscleGroups: ['core'],
+      defaultLoadType: 'time',
+    }
+    expect(draftItemFromExercise(exercise)).toEqual({ exerciseId: 'e7', name: 'Plancha', load: { type: 'time' } })
   })
 })

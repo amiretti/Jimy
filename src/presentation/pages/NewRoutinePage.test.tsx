@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { newRoutineDraft, type RoutineDraft } from '@domain/routine/routine-draft'
+import type { Exercise } from '@domain/catalog/exercise'
 import { createRoutineUseCases } from '@application/use-cases/routine-use-cases'
 import type { RoutineRepository } from '@application/ports/ports'
 import { ServicesProvider, type Services } from '../hooks/services'
@@ -12,7 +13,7 @@ afterEach(cleanup)
 const TODAY = '2026-12-14'
 const never = () => new Promise<never>(() => {})
 
-/** Borrador con un ejercicio en el día A, para poder guardar mientras no exista el buscador (T5). */
+/** Borrador con un ejercicio ya prescripto en el día A, como el que llega al partir de otra rutina. */
 const withExercise = (draft: RoutineDraft): RoutineDraft => ({
   ...draft,
   days: draft.days.map((day, i) =>
@@ -27,13 +28,34 @@ const withExercise = (draft: RoutineDraft): RoutineDraft => ({
   ),
 })
 
+const exercise = (id: string, name: string, defaultLoadType: Exercise['defaultLoadType']): Exercise => ({
+  id,
+  name,
+  slug: id,
+  aliases: [],
+  muscleGroups: [],
+  defaultLoadType,
+})
+const BENCH = exercise('e1', 'Press de banco plano', 'kg')
+const INCLINE = exercise('e2', 'Press inclinado con mancuernas', 'kg')
+const PLANK = exercise('e3', 'Plancha', 'time')
+const CATALOG = [BENCH, INCLINE, PLANK]
+
+/** Búsqueda falsa del catálogo: por nombre, sin distinguir mayúsculas. */
+const searchCatalog = async (query: string) => CATALOG.filter((e) => e.name.toLowerCase().includes(query.toLowerCase()))
+
 interface Options {
   readonly draft?: () => Promise<RoutineDraft>
   readonly create?: (draft: RoutineDraft) => Promise<string>
+  readonly search?: (query: string) => Promise<Exercise[]>
 }
 
 /** Casos de uso reales (validan con el dominio) sobre un repositorio falso. */
-function renderPage({ draft = async () => withExercise(newRoutineDraft(4, TODAY)), create = async () => 'r9' }: Options = {}) {
+function renderPage({
+  draft = async () => withExercise(newRoutineDraft(4, TODAY)),
+  create = async () => 'r9',
+  search = searchCatalog,
+}: Options = {}) {
   const saved: RoutineDraft[] = []
   const repo = {
     nextNumber: async () => 4,
@@ -43,7 +65,7 @@ function renderPage({ draft = async () => withExercise(newRoutineDraft(4, TODAY)
       return create(d)
     },
   } as unknown as RoutineRepository
-  const routines = { ...createRoutineUseCases({ routines: repo, catalog: { search: async () => [] }, today: () => TODAY }), newRoutineDraft: draft }
+  const routines = { ...createRoutineUseCases({ routines: repo, catalog: { search }, today: () => TODAY }), newRoutineDraft: draft }
   render(
     <ServicesProvider services={{ routines } as unknown as Services}>
       <MemoryRouter initialEntries={['/rutinas/nueva']}>
@@ -58,6 +80,21 @@ function renderPage({ draft = async () => withExercise(newRoutineDraft(4, TODAY)
 }
 
 const save = () => fireEvent.click(screen.getByRole('button', { name: 'Guardar rutina' }))
+const blank = async () => newRoutineDraft(4, TODAY)
+const searchIn = (day: string, text: string) =>
+  fireEvent.change(screen.getByRole('searchbox', { name: `Buscar ejercicio para el día ${day}` }), { target: { value: text } })
+/** Busca en el día y agrega el resultado con ese nombre. */
+async function addExercise(day: string, text: string, name: string) {
+  searchIn(day, text)
+  fireEvent.click(await screen.findByRole('button', { name: `Agregar ${name} al día ${day}` }))
+}
+const prescriptionOf = (name: string) => screen.getByRole('group', { name: `Prescripción de ${name}` })
+const type = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
+const savedItems = async (saved: RoutineDraft[], day = 0) => {
+  save()
+  await screen.findByText('Detalle de la rutina')
+  return saved[0]!.days[day]!.items
+}
 const dayLabels = () => screen.getAllByRole('textbox', { name: /^Día \d+$/ }).map((input) => (input as HTMLInputElement).value)
 
 describe('NewRoutinePage', () => {
@@ -223,5 +260,183 @@ describe('NewRoutinePage', () => {
     save()
     expect((await screen.findByRole('alert')).textContent).toBe('No se pudo guardar. Probá de nuevo.')
     expect(screen.getByRole('button', { name: 'Guardar rutina' })).toBeDefined()
+  })
+
+  describe('ejercicios del catálogo', () => {
+    it('busca en el catálogo y agrega el ejercicio a ese día con su carga por defecto', async () => {
+      const search = vi.fn(searchCatalog)
+      const saved = renderPage({ draft: blank, search })
+      await screen.findByLabelText('Nombre')
+      searchIn('B', 'press')
+      expect(await screen.findByText('2 ejercicios encontrados.')).toBeDefined()
+      expect(search).toHaveBeenCalledWith('press')
+      fireEvent.click(screen.getByRole('button', { name: 'Agregar Press de banco plano al día B' }))
+      const dayB = screen.getByRole('list', { name: 'Ejercicios del día B' })
+      expect(within(dayB).getByRole('listitem').textContent).toContain('Press de banco plano')
+      expect((screen.getByRole('searchbox', { name: 'Buscar ejercicio para el día B' }) as HTMLInputElement).value).toBe('')
+      expect(screen.queryByRole('button', { name: /^Agregar Press inclinado/ })).toBeNull()
+      expect(await savedItems(saved, 1)).toEqual([{ exerciseId: 'e1', name: 'Press de banco plano', load: { type: 'kg' } }])
+    })
+
+    it('una búsqueda en blanco no consulta el catálogo', async () => {
+      const search = vi.fn(searchCatalog)
+      renderPage({ search })
+      await screen.findByLabelText('Nombre')
+      searchIn('A', '   ')
+      await new Promise((resolve) => setTimeout(resolve, 400))
+      expect(search).not.toHaveBeenCalled()
+      expect(screen.queryByText(/encontr/)).toBeNull()
+    })
+
+    it('sin resultados lo dice', async () => {
+      renderPage()
+      await screen.findByLabelText('Nombre')
+      searchIn('A', ' zzz ')
+      expect(await screen.findByText('No encontramos ejercicios con «zzz».')).toBeDefined()
+    })
+
+    it('si falla la búsqueda lo avisa', async () => {
+      renderPage({ search: () => Promise.reject(new Error('sin conexión')) })
+      await screen.findByLabelText('Nombre')
+      searchIn('A', 'press')
+      expect((await screen.findByRole('alert')).textContent).toBe('No se pudo buscar. Probá de nuevo.')
+    })
+
+    it('guarda series, reps, carga en kilos, aproximación y notas tal como se cargan', async () => {
+      const saved = renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'banco', 'Press de banco plano')
+      type('Series mín de Press de banco plano', '3')
+      type('Series máx de Press de banco plano', '4')
+      type('Reps mín de Press de banco plano', '8')
+      type('Reps máx de Press de banco plano', '12')
+      type('Kilos mín de Press de banco plano', '40')
+      type('Kilos máx de Press de banco plano', '62.5')
+      type('Series de aproximación de Press de banco plano', '1')
+      type('Reps de aproximación de Press de banco plano', '10')
+      type(/^Notas de Press de banco plano/, 'Bajar lento')
+      expect(screen.getByRole('button', { name: /^Press de banco plano/ }).textContent).toContain('1×10 / 3-4×8-12×40-62.5 kg')
+      expect(await savedItems(saved)).toEqual([
+        {
+          exerciseId: 'e1',
+          name: 'Press de banco plano',
+          sets: { min: 3, max: 4 },
+          reps: { min: 8, max: 12 },
+          load: { type: 'kg', min: 40, max: 62.5 },
+          warmup: { sets: 1, reps: 10 },
+          notes: 'Bajar lento',
+        },
+      ])
+    })
+
+    it('un solo valor del rango vale como mínimo y máximo, y un campo vacío queda sin dato', async () => {
+      const saved = renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'banco', 'Press de banco plano')
+      type('Series máx de Press de banco plano', '3')
+      type('Reps mín de Press de banco plano', '10')
+      type('Reps mín de Press de banco plano', '')
+      type('Kilos mín de Press de banco plano', '40')
+      type('Kilos mín de Press de banco plano', '')
+      type('Series de aproximación de Press de banco plano', '1')
+      type(/^Notas de Press de banco plano/, 'x')
+      type(/^Notas de Press de banco plano/, '')
+      const [item] = await savedItems(saved)
+      expect(item).toEqual({ exerciseId: 'e1', name: 'Press de banco plano', sets: { min: 3, max: 3 }, load: { type: 'kg' } })
+      expect(Object.values(item!.load).some((v) => typeof v === 'number')).toBe(false)
+    })
+
+    it('elegir tiempo borra las reps', async () => {
+      const saved = renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'banco', 'Press de banco plano')
+      type('Reps mín de Press de banco plano', '10')
+      fireEvent.click(within(prescriptionOf('Press de banco plano')).getByRole('radio', { name: 'Tiempo' }))
+      expect(screen.queryByLabelText('Reps mín de Press de banco plano')).toBeNull()
+      type('Segundos mín de Press de banco plano', '30')
+      type('Segundos máx de Press de banco plano', '45')
+      const [item] = await savedItems(saved)
+      expect(item).toEqual({ exerciseId: 'e1', name: 'Press de banco plano', durationS: { min: 30, max: 45 }, load: { type: 'kg' } })
+    })
+
+    it('elegir reps borra el tiempo', async () => {
+      const saved = renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'plancha', 'Plancha')
+      fireEvent.click(within(prescriptionOf('Plancha')).getByRole('radio', { name: 'Tiempo' }))
+      type('Segundos mín de Plancha', '30')
+      fireEvent.click(within(prescriptionOf('Plancha')).getByRole('radio', { name: 'Reps' }))
+      expect((screen.getByLabelText('Reps mín de Plancha') as HTMLInputElement).value).toBe('')
+      type('Reps mín de Plancha', '12')
+      const [item] = await savedItems(saved)
+      expect(item).toEqual({ exerciseId: 'e3', name: 'Plancha', reps: { min: 12, max: 12 }, load: { type: 'time' } })
+    })
+
+    it('la carga con banda guarda su color y cambiar el tipo descarta los kilos', async () => {
+      const saved = renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'banco', 'Press de banco plano')
+      type('Kilos mín de Press de banco plano', '40')
+      type('Carga de Press de banco plano', 'band')
+      expect(screen.queryByLabelText('Kilos mín de Press de banco plano')).toBeNull()
+      type('Color de la banda de Press de banco plano', 'violeta')
+      const [item] = await savedItems(saved)
+      expect(item).toEqual({ exerciseId: 'e1', name: 'Press de banco plano', load: { type: 'band', label: 'violeta' } })
+    })
+
+    it('se puede elegir cualquier tipo de carga', async () => {
+      renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'banco', 'Press de banco plano')
+      const options = within(screen.getByLabelText('Carga de Press de banco plano')).getAllByRole('option')
+      expect(options.map((o) => [(o as HTMLOptionElement).value, o.textContent])).toEqual([
+        ['kg', 'Kilos'],
+        ['band', 'Banda'],
+        ['bodyweight', 'Peso corporal'],
+        ['time', 'Tiempo'],
+        ['none', 'Sin carga'],
+      ])
+    })
+
+    it('un ejercicio ya prescripto aparece cerrado y se abre para editarlo', async () => {
+      renderPage()
+      const toggle = await screen.findByRole('button', { name: /^Press de banco plano/ })
+      expect(toggle.getAttribute('aria-expanded')).toBe('false')
+      expect(screen.queryByLabelText('Series mín de Press de banco plano')).toBeNull()
+      fireEvent.click(toggle)
+      expect(toggle.getAttribute('aria-expanded')).toBe('true')
+      expect((screen.getByLabelText('Series mín de Press de banco plano') as HTMLInputElement).value).toBe('3')
+    })
+
+    it('se puede quitar un ejercicio del día', async () => {
+      const saved = renderPage()
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'plancha', 'Plancha')
+      fireEvent.click(screen.getByRole('button', { name: 'Quitar Press de banco plano del día A' }))
+      const dayA = screen.getByRole('list', { name: 'Ejercicios del día A' })
+      expect(within(dayA).getAllByRole('listitem').map((li) => li.textContent)).toEqual([expect.stringContaining('Plancha')])
+      expect((await savedItems(saved)).map((item) => item.name)).toEqual(['Plancha'])
+    })
+
+    it('al quitar un ejercicio, el que ocupa su lugar muestra sus propios datos', async () => {
+      renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      const seriesMin = () => screen.getAllByLabelText('Series mín de Press de banco plano') as HTMLInputElement[]
+      await addExercise('A', 'banco', 'Press de banco plano')
+      fireEvent.change(seriesMin()[0]!, { target: { value: '5' } })
+      await addExercise('A', 'banco', 'Press de banco plano')
+      fireEvent.change(seriesMin()[1]!, { target: { value: '2' } })
+      fireEvent.click(screen.getAllByRole('button', { name: 'Quitar Press de banco plano del día A' })[0]!)
+      expect(seriesMin().map((input) => input.value)).toEqual(['2'])
+    })
+
+    it('con un ejercicio buscado, la rutina se guarda y abre su detalle', async () => {
+      const saved = renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('C', 'plancha', 'Plancha')
+      save()
+      expect(await screen.findByText('Detalle de la rutina')).toBeDefined()
+      expect(saved[0]!.days.map((day) => day.items.length)).toEqual([0, 0, 1])
+    })
   })
 })

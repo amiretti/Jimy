@@ -1,3 +1,4 @@
+import type { Exercise } from '../catalog/exercise'
 import type { LoadPrescription, Range, Routine } from './routine'
 
 /** Ejercicio del catálogo en una rutina que se está creando, con su prescripción. */
@@ -98,6 +99,11 @@ export function addDay(days: readonly DraftDay[]): DraftDay[] {
   let index = 0
   while (used.has(dayLabel(index))) index++
   return [...days, { label: dayLabel(index), items: [] }]
+}
+
+/** Ejercicio del catálogo recién agregado a un día: con su carga por defecto y sin prescripción todavía. */
+export function draftItemFromExercise(exercise: Exercise): DraftItem {
+  return { exerciseId: exercise.id, name: exercise.name, load: { type: exercise.defaultLoadType } }
 }
 
 export function removeDay(days: readonly DraftDay[], index: number): DraftDay[] {

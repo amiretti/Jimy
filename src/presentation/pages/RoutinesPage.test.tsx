@@ -84,8 +84,25 @@ describe('RoutinesPage', () => {
     expect(await screen.findByText('Todavía no tenés rutinas.')).toBeDefined()
   })
 
-  it('si falla la carga lo avisa', async () => {
+  it('con rutinas, "Nueva rutina" lleva a crear una', async () => {
+    renderPage(async () => routines)
+    await screen.findByRole('link', { name: 'Rutina diciembre' })
+    const link = screen.getByRole('link', { name: 'Nueva rutina' })
+    expect(link.getAttribute('href')).toBe('/rutinas/nueva')
+    expect(link.className).not.toContain('btn--primary')
+  })
+
+  it('sin rutinas, "Nueva rutina" es la acción principal', async () => {
+    renderPage(async () => [])
+    await screen.findByText('Todavía no tenés rutinas.')
+    const link = screen.getByRole('link', { name: 'Nueva rutina' })
+    expect(link.getAttribute('href')).toBe('/rutinas/nueva')
+    expect(link.className).toContain('btn--primary')
+  })
+
+  it('si falla la carga lo avisa y se puede crear una rutina igual', async () => {
     renderPage(() => Promise.reject(new Error('sin conexión')))
     expect((await screen.findByRole('alert')).textContent).toBe('No se pudieron cargar las rutinas.')
+    expect(screen.getByRole('link', { name: 'Nueva rutina' }).getAttribute('href')).toBe('/rutinas/nueva')
   })
 })

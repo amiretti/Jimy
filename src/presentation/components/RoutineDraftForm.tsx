@@ -1,8 +1,16 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { formatPrescription } from '@domain/routine/routine'
-import { addDay, removeDay, type DraftDay, type DraftItem, type RoutineDraft, type RoutineDraftErrors } from '@domain/routine/routine-draft'
+import {
+  addDay,
+  draftItemFromExercise,
+  removeDay,
+  type DraftDay,
+  type RoutineDraft,
+  type RoutineDraftErrors,
+} from '@domain/routine/routine-draft'
 import { InvalidRoutineDraftError } from '@application/use-cases/routine-use-cases'
 import { BusyButton } from './BusyButton'
+import { DraftItemEditor } from './DraftItemEditor'
+import { ExerciseSearch } from './ExerciseSearch'
 
 type FieldError = Exclude<keyof RoutineDraftErrors, 'dayLabels'>
 type DayLabelError = NonNullable<RoutineDraftErrors['dayLabels']>[number]
@@ -194,7 +202,7 @@ interface DraftDayFieldsProps {
   readonly onRemove: () => void
 }
 
-/** Un día del borrador: su nombre, quitarlo y sus ejercicios. */
+/** Un día del borrador: su nombre, quitarlo, sus ejercicios con su prescripción y el buscador para agregar más. */
 function DraftDayFields({ day, position, labelError, labelRef, onChange, onRemove }: DraftDayFieldsProps) {
   const inputId = useId()
   const errorId = `${inputId}-error`
@@ -224,19 +232,23 @@ function DraftDayFields({ day, position, labelError, labelRef, onChange, onRemov
       {day.items.length === 0 ? (
         <p className="form__hint">Todavía no tiene ejercicios.</p>
       ) : (
-        <ol className="day__items" aria-label={`Ejercicios del día ${name}`}>
+        <ol className="draft-items" aria-label={`Ejercicios del día ${name}`}>
           {day.items.map((item, i) => (
-            <li key={`${item.exerciseId}-${i}`}>
-              <span className="day__item-name">{item.name}</span>
-              <span className="card__prescription">{prescription(item)}</span>
-            </li>
+            <DraftItemEditor
+              // Los ejercicios no tienen id hasta guardarse; el editor igual muestra lo que trae si otro ocupa su lugar.
+              key={`${item.exerciseId}-${i}`}
+              item={item}
+              dayName={name}
+              onChange={(changed) => onChange({ ...day, items: day.items.map((it, j) => (j === i ? changed : it)) })}
+              onRemove={() => onChange({ ...day, items: day.items.filter((_, j) => j !== i) })}
+            />
           ))}
         </ol>
       )}
+      <ExerciseSearch
+        dayName={name}
+        onAdd={(exercise) => onChange({ ...day, items: [...day.items, draftItemFromExercise(exercise)] })}
+      />
     </li>
   )
 }
-
-/** La prescripción de un ejercicio del borrador, con el mismo formato que en el detalle de la rutina. */
-const prescription = (item: DraftItem) =>
-  formatPrescription({ ...item, id: item.exerciseId, position: 0, kind: 'exercise', perSide: false })
