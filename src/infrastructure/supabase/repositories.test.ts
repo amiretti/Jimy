@@ -31,11 +31,20 @@ describe('createSupabaseRoutines', () => {
 
   it('el detalle excluye las eliminadas y devuelve null si no la encuentra', async () => {
     const { db, calls } = fakeQuery({ data: null, error: null })
-    expect(await createSupabaseRoutines(db).get('r1')).toBeNull()
-    expect(calls).toContainEqual(['eq', 'id', 'r1'])
+    expect(await createSupabaseRoutines(db).get(ROUTINE_ID)).toBeNull()
+    expect(calls).toContainEqual(['eq', 'id', ROUTINE_ID])
     expect(calls).toContainEqual(['is', 'deleted_at', null])
   })
+
+  it('el detalle devuelve null sin consultar si el id no es un UUID', async () => {
+    // Postgres rechaza un id mal formado con un error; para la app es una rutina que no existe.
+    const { db, calls } = fakeQuery({ data: null, error: { code: '22P02', message: 'invalid input syntax for type uuid' } })
+    expect(await createSupabaseRoutines(db).get('abc')).toBeNull()
+    expect(calls).toEqual([])
+  })
 })
+
+const ROUTINE_ID = '6f1c2a4e-8b3d-4c5a-9e7f-0a1b2c3d4e5f'
 
 const row: RoutineRow = {
   id: 'r1',
@@ -51,7 +60,7 @@ const row: RoutineRow = {
 }
 
 /** Query builder de Supabase que registra cada llamada y resuelve con `result`. */
-function fakeQuery(result: { data: unknown; error: null }) {
+function fakeQuery(result: { data: unknown; error: { code: string; message: string } | null }) {
   const calls: unknown[][] = []
   const builder: Record<string, unknown> = {
     then: (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve),
