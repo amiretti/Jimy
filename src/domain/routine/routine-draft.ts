@@ -35,6 +35,8 @@ export type RoutineDraftErrors = {
   readonly name?: 'required'
   readonly days?: 'needs-exercise'
   readonly startedOn?: 'required'
+  /** Errores de la letra de cada día, por posición. */
+  readonly dayLabels?: Readonly<Record<number, 'required' | 'duplicate'>>
 }
 
 /** Letras de los días: A, B, C… */
@@ -109,7 +111,8 @@ const isIsoDate = (value: string) => {
 }
 
 /**
- * Reglas para guardar una rutina: nombre, al menos un día con un ejercicio y los invariantes de fechas de #3
+ * Reglas para guardar una rutina: nombre, al menos un día con un ejercicio, una letra por día sin repetir
+ * y los invariantes de fechas de #3
  * (una rutina activa tiene fecha de inicio y no tiene fin; una rutina nueva nunca tiene fecha de fin).
  */
 export function validateRoutineDraft(draft: RoutineDraft): RoutineDraftErrors {
@@ -117,7 +120,21 @@ export function validateRoutineDraft(draft: RoutineDraft): RoutineDraftErrors {
     ...(draft.name.trim() === '' && { name: 'required' as const }),
     ...(!draft.days.some((day) => day.items.length > 0) && { days: 'needs-exercise' as const }),
     ...(draft.active && !isIsoDate(draft.startedOn) && { startedOn: 'required' as const }),
+    ...dayLabelErrors(draft.days),
   }
+}
+
+/** Cada día necesita una letra que no repita la de un día anterior (sin distinguir mayúsculas). */
+function dayLabelErrors(days: readonly DraftDay[]): Pick<RoutineDraftErrors, 'dayLabels'> {
+  const seen = new Set<string>()
+  const errors: Record<number, 'required' | 'duplicate'> = {}
+  days.forEach((day, index) => {
+    const label = day.label.trim().toLocaleUpperCase('es')
+    if (label === '') errors[index] = 'required'
+    else if (seen.has(label)) errors[index] = 'duplicate'
+    seen.add(label)
+  })
+  return Object.keys(errors).length > 0 ? { dayLabels: errors } : {}
 }
 
 export const hasErrors = (errors: RoutineDraftErrors) => Object.keys(errors).length > 0

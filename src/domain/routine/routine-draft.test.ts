@@ -136,6 +136,16 @@ describe('validateRoutineDraft', () => {
     expect(validateRoutineDraft(draft({ active: true, startedOn: '2026-12-14' }))).toEqual({})
   })
 
+  it('cada día necesita una letra, sin repetirse', () => {
+    const days = [
+      { label: 'A', items: [bench] },
+      { label: '  ', items: [] },
+      { label: 'a', items: [] },
+      { label: 'B', items: [] },
+    ]
+    expect(validateRoutineDraft(draft({ days }))).toEqual({ dayLabels: { 1: 'required', 2: 'duplicate' } })
+  })
+
   it('si queda planificada no mira la fecha de inicio', () => {
     expect(validateRoutineDraft(draft({ active: false, startedOn: '' }))).toEqual({})
   })
