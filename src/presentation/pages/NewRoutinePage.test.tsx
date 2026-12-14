@@ -203,6 +203,20 @@ describe('NewRoutinePage', () => {
     expect(saved).toEqual([])
   })
 
+  it('al quitar un día, sus errores de letra no pasan a otro día', async () => {
+    renderPage()
+    await screen.findByLabelText('Nombre')
+    const [, second] = screen.getAllByRole('textbox', { name: /^Día \d+$/ })
+    fireEvent.change(second!, { target: { value: '' } })
+    save()
+    await screen.findByText('Poné la letra del día.')
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar el día 2' }))
+    expect(screen.queryByText('Poné la letra del día.')).toBeNull()
+    for (const input of screen.getAllByRole('textbox', { name: /^Día \d+$/ })) {
+      expect(input.getAttribute('aria-invalid')).toBeNull()
+    }
+  })
+
   it('si falla al guardar lo avisa en el formulario', async () => {
     renderPage({ create: () => Promise.reject(new Error('sin conexión')) })
     await screen.findByLabelText('Nombre')

@@ -137,7 +137,11 @@ export function RoutineDraftForm({ initial, onSave }: RoutineDraftFormProps) {
                 dayLabelRefs.current[index] = input
               }}
               onChange={(changed) => updateDay(index, changed)}
-              onRemove={() => update({ days: removeDay(draft.days, index) })}
+              onRemove={() => {
+                update({ days: removeDay(draft.days, index) })
+                // Los errores de letra van por posición: al quitar un día dejarían de corresponder.
+                setErrors((current) => ({ ...current, dayLabels: undefined }))
+              }}
             />
           ))}
         </ol>
