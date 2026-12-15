@@ -38,9 +38,18 @@ interface DraftItemEditorProps {
 export function DraftItemEditor({ item, dayName, errors, onChange, onRemove }: DraftItemEditorProps) {
   const [open, setOpen] = useState(() => Boolean(errors) || (!item.sets && !item.reps && !item.durationS))
   const [shownErrors, setShownErrors] = useState(errors)
+  // Los errores se calculan al guardar. Cambiar el tipo de carga la vacía, así que su error deja de
+  // corresponder: se oculta hasta el próximo intento de guardar.
+  const [loadErrorCleared, setLoadErrorCleared] = useState(false)
   if (errors !== shownErrors) {
     setShownErrors(errors)
+    setLoadErrorCleared(false)
     if (errors) setOpen(true)
+  }
+  const visibleErrors = loadErrorCleared ? { ...errors, load: undefined } : (errors ?? {})
+  const change = (next: DraftItem) => {
+    if (next.load.type !== item.load.type) setLoadErrorCleared(true)
+    onChange(next)
   }
   const fieldsId = useId()
   const summary = prescription(item)
@@ -64,7 +73,7 @@ export function DraftItemEditor({ item, dayName, errors, onChange, onRemove }: D
           <span className="visually-hidden">{item.name} del día {dayName}</span>
         </button>
       </div>
-      {open && <PrescriptionFields id={fieldsId} item={item} errors={errors ?? {}} onChange={onChange} />}
+      {open && <PrescriptionFields id={fieldsId} item={item} errors={visibleErrors} onChange={change} />}
     </li>
   )
 }

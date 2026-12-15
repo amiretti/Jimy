@@ -592,6 +592,22 @@ describe('NewRoutinePage', () => {
       expect(saved).toEqual([])
     })
 
+    it('al cambiar el tipo de carga, el error de los kilos no pasa al nuevo tipo', async () => {
+      renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'banco', 'Press de banco plano')
+      type('Kilos mín de Press de banco plano', '-5')
+      save()
+      await screen.findByText('No puede ser negativo.')
+      const select = screen.getByLabelText('Carga de Press de banco plano')
+      fireEvent.change(select, { target: { value: 'band' } })
+      expect(screen.queryByText('No puede ser negativo.')).toBeNull()
+      expect(select.getAttribute('aria-invalid')).toBeNull()
+      // Volver a kilos no trae de vuelta el error: la carga empezó de cero.
+      fireEvent.change(select, { target: { value: 'kg' } })
+      expect(screen.queryByText('No puede ser negativo.')).toBeNull()
+    })
+
     it('después de corregir los valores, la rutina se guarda', async () => {
       const saved = renderPage({ draft: blank })
       await screen.findByLabelText('Nombre')
