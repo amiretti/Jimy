@@ -32,10 +32,11 @@ interface DraftItemEditorProps {
 /**
  * Un ejercicio del día con su prescripción: series, reps o tiempo, carga, aproximación y notas.
  * Se pliega para que un día con muchos ejercicios siga siendo corto; arranca abierto si todavía no tiene prescripción
- * y se abre si un intento de guardar le encuentra errores, para que se vean junto a su campo.
+ * y se abre si un intento de guardar le encuentra errores, para que se vean junto a su campo. También arranca abierto
+ * si ya trae errores: pasa cuando se vuelve a montar porque se quitó un ejercicio de más arriba.
  */
 export function DraftItemEditor({ item, dayName, errors, onChange, onRemove }: DraftItemEditorProps) {
-  const [open, setOpen] = useState(() => !item.sets && !item.reps && !item.durationS)
+  const [open, setOpen] = useState(() => Boolean(errors) || (!item.sets && !item.reps && !item.durationS))
   const [shownErrors, setShownErrors] = useState(errors)
   if (errors !== shownErrors) {
     setShownErrors(errors)
@@ -84,14 +85,18 @@ function PrescriptionFields({ id, item, errors, onChange }: PrescriptionFieldsPr
   if (measured && measured !== measure) setMeasure(measured)
 
   // Reps o tiempo: al cambiar se descartan las dos y se carga la elegida. Si el ejercicio trae las
-  // dos (copiado de otra rutina), se muestran las dos, para que nada se guarde sin verse, hasta que
-  // se elija cómo se mide (así un campo no desaparece mientras se borra).
+  // dos (copiado de otra rutina), se muestran las dos, sin ninguna opción elegida, para que nada se
+  // guarde sin verse; al elegir una se conserva su valor y se descarta el otro.
   const [showBoth, setShowBoth] = useState(false)
   if (item.reps && item.durationS && !showBoth) setShowBoth(true)
   const chooseMeasure = (next: Measure) => {
     setMeasure(next)
-    setShowBoth(false)
-    update({ reps: undefined, durationS: undefined })
+    if (showBoth) {
+      setShowBoth(false)
+      update(next === 'reps' ? { durationS: undefined } : { reps: undefined })
+    } else {
+      update({ reps: undefined, durationS: undefined })
+    }
   }
   const showReps = showBoth || measure === 'reps'
   const showTime = showBoth || measure === 'time'
@@ -104,11 +109,11 @@ function PrescriptionFields({ id, item, errors, onChange }: PrescriptionFieldsPr
       <fieldset className="segmented">
         <legend className="draft-field__legend">Se mide en</legend>
         {(['reps', 'time'] as const).map((option) => (
-          <label key={option} className={`segmented__option${measure === option ? ' segmented__option--active' : ''}`}>
+          <label key={option} className={`segmented__option${!showBoth && measure === option ? ' segmented__option--active' : ''}`}>
             <input
               type="radio"
               name={`${id}-measure`}
-              checked={measure === option}
+              checked={!showBoth && measure === option}
               onChange={() => chooseMeasure(option)}
             />
             {option === 'reps' ? 'Reps' : 'Tiempo'}

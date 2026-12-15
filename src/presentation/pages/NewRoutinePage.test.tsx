@@ -440,6 +440,26 @@ describe('NewRoutinePage', () => {
       expect(screen.queryByLabelText('Segundos mín de Press de banco plano')).toBeNull()
     })
 
+    it('con reps y segundos a la vez, elegir cómo se mide se queda con ese valor y descarta el otro', async () => {
+      const both = async () => {
+        const draft = withExercise(newRoutineDraft(4, TODAY))
+        const [day, ...rest] = draft.days
+        const [item] = day!.items
+        return { ...draft, days: [{ ...day!, items: [{ ...item!, durationS: { min: 30, max: 30 } }] }, ...rest] }
+      }
+      const saved = renderPage({ draft: both })
+      fireEvent.click(await screen.findByRole('button', { name: /^Press de banco plano/ }))
+      // Mientras están las dos, ninguna opción aparece elegida.
+      expect((screen.getByRole('radio', { name: 'Reps' }) as HTMLInputElement).checked).toBe(false)
+      expect((screen.getByRole('radio', { name: 'Tiempo' }) as HTMLInputElement).checked).toBe(false)
+      fireEvent.click(screen.getByRole('radio', { name: 'Tiempo' }))
+      expect(screen.queryByLabelText('Reps mín de Press de banco plano')).toBeNull()
+      expect((screen.getByLabelText('Segundos mín de Press de banco plano') as HTMLInputElement).value).toBe('30')
+      const [savedItem] = await savedItems(saved)
+      expect(savedItem).toMatchObject({ durationS: { min: 30, max: 30 } })
+      expect(savedItem?.reps).toBeUndefined()
+    })
+
     it('un ejercicio ya prescripto aparece cerrado y se abre para editarlo', async () => {
       renderPage()
       const toggle = await screen.findByRole('button', { name: /^Press de banco plano/ })
@@ -578,6 +598,24 @@ describe('NewRoutinePage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Quitar Press de banco plano del día A' }))
       expect(screen.queryByText('No puede ser negativo.')).toBeNull()
       expect(screen.getByLabelText('Series mín de Plancha').getAttribute('aria-invalid')).toBeNull()
+    })
+
+    it('al quitar un ejercicio, el de abajo con error lo sigue mostrando aunque estuviera cerrado', async () => {
+      renderPage({
+        draft: async () => {
+          const draft = withExercise(newRoutineDraft(4, TODAY))
+          const [day, ...rest] = draft.days
+          const [first] = day!.items
+          const second = { ...first!, exerciseId: 'e2', name: 'Press inclinado con mancuernas', sets: { min: 4, max: 3 } }
+          return { ...draft, days: [{ ...day!, items: [first!, second] }, ...rest] }
+        },
+      })
+      await screen.findByRole('button', { name: /^Press inclinado con mancuernas/ })
+      save()
+      await screen.findByText('El mínimo no puede ser mayor que el máximo.')
+      fireEvent.click(screen.getByRole('button', { name: 'Quitar Press de banco plano del día A' }))
+      expect(screen.getByText('El mínimo no puede ser mayor que el máximo.')).toBeTruthy()
+      expect(screen.getByLabelText('Series mín de Press inclinado con mancuernas').getAttribute('aria-invalid')).toBe('true')
     })
 
     it('al quitar un día, el error de un ejercicio queda en el suyo', async () => {
