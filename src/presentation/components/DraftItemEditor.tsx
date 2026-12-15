@@ -83,11 +83,18 @@ function PrescriptionFields({ id, item, errors, onChange }: PrescriptionFieldsPr
   // Si el ejercicio cambia desde afuera (otro ocupa este lugar), se muestra lo que trae.
   if (measured && measured !== measure) setMeasure(measured)
 
-  // Reps o tiempo, nunca las dos: al cambiar se descartan las dos y se carga la elegida.
+  // Reps o tiempo: al cambiar se descartan las dos y se carga la elegida. Si el ejercicio trae las
+  // dos (copiado de otra rutina), se muestran las dos, para que nada se guarde sin verse, hasta que
+  // se elija cómo se mide (así un campo no desaparece mientras se borra).
+  const [showBoth, setShowBoth] = useState(false)
+  if (item.reps && item.durationS && !showBoth) setShowBoth(true)
   const chooseMeasure = (next: Measure) => {
     setMeasure(next)
+    setShowBoth(false)
     update({ reps: undefined, durationS: undefined })
   }
+  const showReps = showBoth || measure === 'reps'
+  const showTime = showBoth || measure === 'time'
 
   return (
     <fieldset id={id} className="draft-item__fields">
@@ -108,7 +115,7 @@ function PrescriptionFields({ id, item, errors, onChange }: PrescriptionFieldsPr
           </label>
         ))}
       </fieldset>
-      {measure === 'reps' ? (
+      {showReps && (
         <RangeFields
           key="reps"
           legend="Reps"
@@ -117,7 +124,8 @@ function PrescriptionFields({ id, item, errors, onChange }: PrescriptionFieldsPr
           error={errors.reps}
           onChange={(reps) => update({ reps })}
         />
-      ) : (
+      )}
+      {showTime && (
         <RangeFields
           key="time"
           legend="Segundos"

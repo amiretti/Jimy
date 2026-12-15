@@ -420,6 +420,26 @@ describe('NewRoutinePage', () => {
       ])
     })
 
+    it('un ejercicio que trae reps y segundos (copiado de otra rutina) muestra los dos, sin esconder ninguno', async () => {
+      const both = async () => {
+        const draft = withExercise(newRoutineDraft(4, TODAY))
+        const [day, ...rest] = draft.days
+        const [item] = day!.items
+        return { ...draft, days: [{ ...day!, items: [{ ...item!, durationS: { min: 30, max: 30 } }] }, ...rest] }
+      }
+      renderPage({ draft: both })
+      fireEvent.click(await screen.findByRole('button', { name: /^Press de banco plano/ }))
+      expect((screen.getByLabelText('Reps mín de Press de banco plano') as HTMLInputElement).value).toBe('8')
+      expect((screen.getByLabelText('Segundos mín de Press de banco plano') as HTMLInputElement).value).toBe('30')
+      // Borrar uno no lo hace desaparecer mientras se escribe; elegir cómo se mide deja uno solo.
+      fireEvent.change(screen.getByLabelText('Reps mín de Press de banco plano'), { target: { value: '' } })
+      fireEvent.change(screen.getByLabelText('Reps máx de Press de banco plano'), { target: { value: '' } })
+      expect(screen.getByLabelText('Reps mín de Press de banco plano')).toBeTruthy()
+      fireEvent.click(screen.getByRole('radio', { name: 'Reps' }))
+      expect(screen.getByLabelText('Reps mín de Press de banco plano')).toBeTruthy()
+      expect(screen.queryByLabelText('Segundos mín de Press de banco plano')).toBeNull()
+    })
+
     it('un ejercicio ya prescripto aparece cerrado y se abre para editarlo', async () => {
       renderPage()
       const toggle = await screen.findByRole('button', { name: /^Press de banco plano/ })
