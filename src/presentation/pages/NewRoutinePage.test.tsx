@@ -416,6 +416,10 @@ describe('NewRoutinePage', () => {
       const composing = createEvent.keyDown(search, { key: 'Enter', isComposing: true })
       fireEvent(search, composing)
       expect(composing.defaultPrevented).toBe(false)
+      // Safari termina la composición antes del Enter que la confirma: llega sin isComposing y con keyCode 229.
+      const safariComposing = createEvent.keyDown(search, { key: 'Enter', keyCode: 229 })
+      fireEvent(search, safariComposing)
+      expect(safariComposing.defaultPrevented).toBe(false)
     })
 
     it('una búsqueda en blanco no consulta el catálogo', async () => {
