@@ -557,6 +557,41 @@ describe('NewRoutinePage', () => {
       expect(saved).toEqual([])
     })
 
+    it('un rango de segundos invertido se marca junto a sus campos y no se guarda', async () => {
+      const saved = renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'banco', 'Press de banco plano')
+      fireEvent.click(within(prescriptionOf('Press de banco plano')).getByRole('radio', { name: 'Tiempo' }))
+      type('Segundos mín de Press de banco plano', '45')
+      type('Segundos máx de Press de banco plano', '30')
+      save()
+      const message = await screen.findByText('El mínimo no puede ser mayor que el máximo.')
+      const min = screen.getByLabelText('Segundos mín de Press de banco plano')
+      expect(min.getAttribute('aria-invalid')).toBe('true')
+      expect(min.getAttribute('aria-describedby')).toBe(message.id)
+      expect(document.activeElement).toBe(min)
+      expect(saved).toEqual([])
+    })
+
+    it('si la carga no es en kilos, su error va junto al tipo de carga', async () => {
+      const saved = renderPage({
+        draft: async () => {
+          const draft = withExercise(newRoutineDraft(4, TODAY))
+          const [day, ...rest] = draft.days
+          const [item] = day!.items
+          return { ...draft, days: [{ ...day!, items: [{ ...item!, load: { type: 'time', min: 40, max: 30 } }] }, ...rest] }
+        },
+      })
+      await screen.findByRole('button', { name: /^Press de banco plano/ })
+      save()
+      const message = await screen.findByText('El mínimo no puede ser mayor que el máximo.')
+      const select = screen.getByLabelText('Carga de Press de banco plano')
+      expect(select.getAttribute('aria-invalid')).toBe('true')
+      expect(select.getAttribute('aria-describedby')).toBe(message.id)
+      expect(document.activeElement).toBe(select)
+      expect(saved).toEqual([])
+    })
+
     it('después de corregir los valores, la rutina se guarda', async () => {
       const saved = renderPage({ draft: blank })
       await screen.findByLabelText('Nombre')
