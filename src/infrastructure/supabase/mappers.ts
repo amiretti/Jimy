@@ -1,6 +1,7 @@
 import type { LoadType, Routine, RoutineItem, Range } from '@domain/routine/routine'
 import type { LastPerformance, Session, SetLog } from '@domain/session/session'
 import type { Exercise } from '@domain/catalog/exercise'
+import type { DraftItem, RoutineDraft } from '@domain/routine/routine-draft'
 
 /** Filas tal como vienen de Postgres (snake_case). Solo Infrastructure las conoce. */
 export interface RoutineItemRow {
@@ -121,6 +122,34 @@ export function toRoutine(row: RoutineRow): Routine {
       })),
   }
 }
+
+/** Payload de `create_routine`: los días y los ejercicios van en el orden del borrador. */
+export function toRoutinePayload(draft: RoutineDraft) {
+  return {
+    name: draft.name,
+    trainer: draft.trainer,
+    goal: draft.goal,
+    notes: draft.notes,
+    days: draft.days.map((day) => ({ label: day.label, items: day.items.map(toRoutineItemPayload) })),
+  }
+}
+
+const toRoutineItemPayload = (item: DraftItem) => ({
+  exercise_id: item.exerciseId,
+  sets_min: item.sets?.min ?? null,
+  sets_max: item.sets?.max ?? null,
+  reps_min: item.reps?.min ?? null,
+  reps_max: item.reps?.max ?? null,
+  duration_min_s: item.durationS?.min ?? null,
+  duration_max_s: item.durationS?.max ?? null,
+  load_type: item.load.type,
+  load_min: item.load.min ?? null,
+  load_max: item.load.max ?? null,
+  load_label: item.load.label ?? null,
+  warmup_sets: item.warmup?.sets ?? null,
+  warmup_reps: item.warmup?.reps ?? null,
+  notes: item.notes ?? null,
+})
 
 export function toSetLog(row: SetLogRow): SetLog {
   return {

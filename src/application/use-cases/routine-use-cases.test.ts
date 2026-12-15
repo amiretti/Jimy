@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Routine } from '@domain/routine/routine'
-import type { RoutineRepository } from '../ports/ports'
-import { createRoutineUseCases } from './routine-use-cases'
+import { newRoutineDraft, type RoutineDraft } from '@domain/routine/routine-draft'
+import type { Exercise } from '@domain/catalog/exercise'
+import type { ExerciseCatalog, RoutineRepository } from '../ports/ports'
+import { createRoutineUseCases, InvalidRoutineDraftError } from './routine-use-cases'
 
 const routine = (number: number, over: Partial<Routine> = {}): Routine => ({
   id: `r${number}`,
@@ -20,20 +22,91 @@ function repo(list: Routine[]): RoutineRepository {
     duplicate: async () => list[0]!,
     activate: async () => {},
     seedInitial: async () => {},
+    nextNumber: async () => list.length + 1,
+    create: async () => 'nueva',
   }
 }
 
+const bench: Exercise = {
+  id: 'e1',
+  name: 'Press de banco plano',
+  slug: 'press-de-banco-plano',
+  aliases: [],
+  muscleGroups: [],
+  defaultLoadType: 'kg',
+}
+
+function useCases(list: Routine[] = [], over: Partial<RoutineRepository> = {}, catalog?: ExerciseCatalog) {
+  const routines = { ...repo(list), ...over }
+  return {
+    routines,
+    ...createRoutineUseCases({
+      routines,
+      catalog: catalog ?? { search: async () => [bench] },
+      today: () => '2026-12-14',
+    }),
+  }
+}
+
+const valid = (): RoutineDraft => ({
+  ...newRoutineDraft(2, '2026-12-14'),
+  days: [{ label: 'A', items: [{ exerciseId: 'e1', name: 'Press de banco plano', load: { type: 'kg' } }] }],
+})
+
 describe('createRoutineUseCases', () => {
   it('lista las rutinas con la activa primero', async () => {
-    const useCases = createRoutineUseCases({
-      routines: repo([routine(1, { startedOn: '2026-10-01', endedOn: '2026-11-23' }), routine(2, { active: true, startedOn: '2026-11-23' })]),
-    })
-    expect((await useCases.listRoutines()).map((r) => r.number)).toEqual([2, 1])
+    const { listRoutines } = useCases([
+      routine(1, { startedOn: '2026-10-01', endedOn: '2026-11-23' }),
+      routine(2, { active: true, startedOn: '2026-11-23' }),
+    ])
+    expect((await listRoutines()).map((r) => r.number)).toEqual([2, 1])
   })
 
   it('trae el detalle de una rutina, o null si no existe', async () => {
-    const useCases = createRoutineUseCases({ routines: repo([routine(1)]) })
-    expect((await useCases.getRoutine('r1'))?.name).toBe('Rutina #1')
-    expect(await useCases.getRoutine('otra')).toBeNull()
+    const { getRoutine } = useCases([routine(1)])
+    expect((await getRoutine('r1'))?.name).toBe('Rutina #1')
+    expect(await getRoutine('otra')).toBeNull()
+  })
+
+  it('arma una rutina nueva con el número que sigue y la fecha de hoy', async () => {
+    const draft = await useCases([routine(1)]).newRoutineDraft()
+    expect(draft).toEqual(newRoutineDraft(2, '2026-12-14'))
+  })
+
+  it('arma una rutina nueva a partir de una existente', async () => {
+    const source = routine(1, { trainer: 'Ana' })
+    const draft = await useCases([source]).newRoutineDraft('r1')
+    expect(draft.name).toBe('Rutina #2')
+    expect(draft.trainer).toBe('Ana')
+  })
+
+  it('si la rutina de base no existe, arma una en blanco', async () => {
+    expect(await useCases([routine(1)]).newRoutineDraft('otra')).toEqual(newRoutineDraft(2, '2026-12-14'))
+  })
+
+  it('guarda una rutina válida y devuelve su id', async () => {
+    const create = vi.fn(async () => 'nueva')
+    const draft = valid()
+    expect(await useCases([], { create }).createRoutine(draft)).toBe('nueva')
+    expect(create).toHaveBeenCalledWith(draft)
+  })
+
+  it('no guarda una rutina inválida y devuelve los errores por campo', async () => {
+    const create = vi.fn(async () => 'nueva')
+    const error = await useCases([], { create })
+      .createRoutine({ ...valid(), name: ' ', days: [] })
+      .catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(InvalidRoutineDraftError)
+    expect((error as InvalidRoutineDraftError).errors).toEqual({ name: 'required', days: 'needs-exercise' })
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('busca ejercicios en el catálogo y no consulta con una búsqueda vacía', async () => {
+    const search = vi.fn(async () => [bench])
+    const { searchExercises } = useCases([], {}, { search })
+    expect(await searchExercises('  banco ')).toEqual([bench])
+    expect(search).toHaveBeenCalledWith('banco')
+    expect(await searchExercises('   ')).toEqual([])
+    expect(search).toHaveBeenCalledTimes(1)
   })
 })

@@ -20,6 +20,108 @@ describe('createSupabaseRoutines', () => {
     expect(rpc).toHaveBeenCalledWith('activate_routine', { p_routine_id: 'r1', p_on: '2026-12-13' })
   })
 
+  it('el número que sigue lo calcula la base', async () => {
+    const rpc = vi.fn(async () => ({ data: 4, error: null }))
+    expect(await createSupabaseRoutines({ rpc } as unknown as SupabaseClient).nextNumber()).toBe(4)
+    expect(rpc).toHaveBeenCalledWith('next_routine_number')
+  })
+
+  it('crear manda la rutina con sus días y ejercicios en una sola llamada', async () => {
+    const rpc = vi.fn(async () => ({ data: 'nueva', error: null }))
+    const id = await createSupabaseRoutines({ rpc } as unknown as SupabaseClient).create({
+      name: 'Rutina #2',
+      trainer: 'Ana',
+      goal: '',
+      notes: 'Descanso 90 s',
+      active: true,
+      startedOn: '2026-12-14',
+      days: [
+        {
+          label: 'A',
+          items: [
+            {
+              exerciseId: 'e1',
+              name: 'Press de banco plano',
+              sets: { min: 4, max: 4 },
+              reps: { min: 8, max: 10 },
+              load: { type: 'kg', min: 40, max: 45 },
+              warmup: { sets: 1, reps: 10 },
+              notes: 'Bajar lento',
+            },
+            { exerciseId: 'e2', name: 'Plancha', durationS: { min: 30, max: 45 }, load: { type: 'band', label: 'violeta' } },
+          ],
+        },
+        { label: 'B', items: [] },
+      ],
+    })
+
+    expect(id).toBe('nueva')
+    expect(rpc).toHaveBeenCalledWith('create_routine', {
+      p_routine: {
+        name: 'Rutina #2',
+        trainer: 'Ana',
+        goal: '',
+        notes: 'Descanso 90 s',
+        days: [
+          {
+            label: 'A',
+            items: [
+              {
+                exercise_id: 'e1',
+                sets_min: 4,
+                sets_max: 4,
+                reps_min: 8,
+                reps_max: 10,
+                duration_min_s: null,
+                duration_max_s: null,
+                load_type: 'kg',
+                load_min: 40,
+                load_max: 45,
+                load_label: null,
+                warmup_sets: 1,
+                warmup_reps: 10,
+                notes: 'Bajar lento',
+              },
+              {
+                exercise_id: 'e2',
+                sets_min: null,
+                sets_max: null,
+                reps_min: null,
+                reps_max: null,
+                duration_min_s: 30,
+                duration_max_s: 45,
+                load_type: 'band',
+                load_min: null,
+                load_max: null,
+                load_label: 'violeta',
+                warmup_sets: null,
+                warmup_reps: null,
+                notes: null,
+              },
+            ],
+          },
+          { label: 'B', items: [] },
+        ],
+      },
+      p_active: true,
+      p_started_on: '2026-12-14',
+    })
+  })
+
+  it('una rutina planificada no manda fecha de inicio, aunque el campo quede vacío', async () => {
+    const rpc = vi.fn(async () => ({ data: 'nueva', error: null }))
+    await createSupabaseRoutines({ rpc } as unknown as SupabaseClient).create({
+      name: 'Rutina #2',
+      trainer: '',
+      goal: '',
+      notes: '',
+      active: false,
+      startedOn: '',
+      days: [{ label: 'A', items: [{ exerciseId: 'e1', name: 'Press de banco plano', load: { type: 'kg' } }] }],
+    })
+    expect(rpc).toHaveBeenCalledWith('create_routine', expect.objectContaining({ p_active: false, p_started_on: null }))
+  })
+
   it('el listado excluye las rutinas eliminadas y las mapea', async () => {
     const { db, calls } = fakeQuery({ data: [row], error: null })
     const list = await createSupabaseRoutines(db).list()

@@ -13,6 +13,7 @@ import {
   toExercise,
   toPerformance,
   toRoutine,
+  toRoutinePayload,
   toSession,
   toSetLog,
   type ExerciseRow,
@@ -89,6 +90,20 @@ export function createSupabaseRoutines(db: SupabaseClient): RoutineRepository {
     },
     async seedInitial() {
       unwrap(await db.rpc('seed_initial_routine'))
+    },
+    async nextNumber() {
+      return unwrap(await db.rpc('next_routine_number')) as number
+    },
+    async create(draft) {
+      const id = unwrap(
+        await db.rpc('create_routine', {
+          p_routine: toRoutinePayload(draft),
+          p_active: draft.active,
+          // Solo cuenta si queda activa; una planificada puede tener el campo vacío, que no es una fecha válida.
+          p_started_on: draft.active ? draft.startedOn : null,
+        }),
+      )
+      return id as string
     },
   }
 }

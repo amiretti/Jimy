@@ -1,4 +1,5 @@
 import type { Routine } from '@domain/routine/routine'
+import type { RoutineDraft } from '@domain/routine/routine-draft'
 import type { LastPerformance, Session, SetLog } from '@domain/session/session'
 import type { ItemResolution, ItemStatus } from '@domain/session/progress'
 import type { BodyWeight } from '@domain/body-weight/body-weight'
@@ -32,6 +33,10 @@ export interface RoutineRepository {
   activate(routineId: string): Promise<void>
   /** Primera carga: crea la rutina inicial del profe (seed) para el usuario logueado. */
   seedInitial(): Promise<void>
+  /** Número que va a recibir la próxima rutina del usuario (cuenta las eliminadas). */
+  nextNumber(): Promise<number>
+  /** Crea la rutina con sus días y ejercicios de una sola vez y devuelve su id. Si queda activa, archiva la anterior. */
+  create(draft: RoutineDraft): Promise<string>
 }
 
 export interface SessionRepository {
