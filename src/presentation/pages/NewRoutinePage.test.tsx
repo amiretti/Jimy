@@ -412,14 +412,10 @@ describe('NewRoutinePage', () => {
       const letter = createEvent.keyDown(search, { key: 'a' })
       fireEvent(search, letter)
       expect(letter.defaultPrevented).toBe(false)
-      // El Enter que confirma una composición (teclados con IME) no se toca.
-      const composing = createEvent.keyDown(search, { key: 'Enter', isComposing: true })
-      fireEvent(search, composing)
-      expect(composing.defaultPrevented).toBe(false)
-      // Safari termina la composición antes del Enter que la confirma: llega sin isComposing y con keyCode 229.
-      const safariComposing = createEvent.keyDown(search, { key: 'Enter', keyCode: 229 })
-      fireEvent(search, safariComposing)
-      expect(safariComposing.defaultPrevented).toBe(false)
+      // Algunos teclados de Android mandan keyCode 229 también en Enter: tampoco tiene que guardar.
+      const android = createEvent.keyDown(search, { key: 'Enter', keyCode: 229 })
+      fireEvent(search, android)
+      expect(android.defaultPrevented).toBe(true)
     })
 
     it('una búsqueda en blanco no consulta el catálogo', async () => {

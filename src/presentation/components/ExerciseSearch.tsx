@@ -78,11 +78,9 @@ export function ExerciseSearch({ dayName, onAdd }: ExerciseSearchProps) {
         value={query}
         autoComplete="off"
         // El buscador está dentro del formulario de la rutina: Enter busca (ya busca mientras se escribe), no guarda.
-        // El Enter que confirma una composición (teclados con IME) se deja pasar. Safari termina la
-        // composición antes de ese Enter: llega sin isComposing, pero con keyCode 229.
+        // Se cancela todo Enter: cancelarlo no impide que un teclado con IME confirme lo que se escribe.
         onKeyDown={(e) => {
-          const composing = e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229
-          if (e.key === 'Enter' && !composing) e.preventDefault()
+          if (e.key === 'Enter') e.preventDefault()
         }}
         onChange={(e) => {
           setQuery(e.target.value)
