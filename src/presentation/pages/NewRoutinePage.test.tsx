@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import type { Routine } from '@domain/routine/routine'
 import { newRoutineDraft, type RoutineDraft } from '@domain/routine/routine-draft'
@@ -397,6 +397,22 @@ describe('NewRoutinePage', () => {
       expect((screen.getByRole('searchbox', { name: 'Buscar ejercicio para el día B' }) as HTMLInputElement).value).toBe('')
       expect(screen.queryByRole('button', { name: /^Agregar Press inclinado/ })).toBeNull()
       expect(await savedItems(saved, 1)).toEqual([{ exerciseId: 'e1', name: 'Press de banco plano', load: { type: 'kg' } }])
+    })
+
+    it('Enter en el buscador no envía el formulario: no guarda la rutina', async () => {
+      const saved = renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      searchIn('A', 'banco')
+      const search = screen.getByRole('searchbox', { name: 'Buscar ejercicio para el día A' })
+      // El navegador envía el formulario con Enter salvo que el evento se cancele.
+      const enter = createEvent.keyDown(search, { key: 'Enter' })
+      fireEvent(search, enter)
+      expect(enter.defaultPrevented).toBe(true)
+      // Otras teclas siguen escribiendo normalmente.
+      const letter = createEvent.keyDown(search, { key: 'a' })
+      fireEvent(search, letter)
+      expect(letter.defaultPrevented).toBe(false)
+      expect(saved).toEqual([])
     })
 
     it('una búsqueda en blanco no consulta el catálogo', async () => {
