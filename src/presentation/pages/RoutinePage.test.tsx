@@ -96,4 +96,16 @@ describe('RoutinePage', () => {
     renderPage(() => Promise.reject(new Error('sin conexión')))
     expect((await screen.findByRole('alert')).textContent).toBe('No se pudo cargar la rutina.')
   })
+
+  it('ofrece crear una rutina nueva a partir de esta', async () => {
+    renderPage(async () => routine)
+    const link = await screen.findByRole('link', { name: 'Crear una rutina a partir de esta' })
+    expect(link.getAttribute('href')).toBe('/rutinas/nueva?desde=r1')
+  })
+
+  it('el id va escapado en el enlace, para que se lea completo del otro lado', async () => {
+    renderPage(async () => ({ ...routine, id: 'r1&x#y' }))
+    const link = await screen.findByRole('link', { name: 'Crear una rutina a partir de esta' })
+    expect(link.getAttribute('href')).toBe('/rutinas/nueva?desde=r1%26x%23y')
+  })
 })

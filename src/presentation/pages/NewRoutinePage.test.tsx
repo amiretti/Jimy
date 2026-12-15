@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import type { Routine } from '@domain/routine/routine'
 import { newRoutineDraft, type RoutineDraft } from '@domain/routine/routine-draft'
 import type { Exercise } from '@domain/catalog/exercise'
 import { InvalidRoutineDraftError, createRoutineUseCases } from '@application/use-cases/routine-use-cases'
@@ -48,6 +49,29 @@ interface Options {
   readonly draft?: () => Promise<RoutineDraft>
   readonly create?: (draft: RoutineDraft) => Promise<string>
   readonly search?: (query: string) => Promise<Exercise[]>
+  /** Ruta inicial, por ejemplo con `?desde=<id>`. */
+  readonly entry?: string
+  /** Rutina que devuelve el repositorio: con ella se usa el caso de uso real para armar el borrador. */
+  readonly source?: Routine
+}
+
+/** Rutina existente de la que se puede partir con `?desde=r1`. */
+const sourceRoutine: Routine = {
+  id: 'r1',
+  number: 1,
+  name: 'Rutina noviembre',
+  startedOn: '2026-11-23',
+  active: true,
+  trainer: 'Ana',
+  days: [
+    {
+      id: 'd1',
+      label: 'A',
+      position: 0,
+      items: [{ id: 'i1', position: 0, kind: 'exercise', exerciseId: 'e1', name: 'Press de banco plano', load: { type: 'kg' }, perSide: false }],
+    },
+    { id: 'd2', label: 'B', position: 1, items: [] },
+  ],
 }
 
 /** Casos de uso reales (validan con el dominio) sobre un repositorio falso. */
@@ -55,20 +79,23 @@ function renderPage({
   draft = async () => withExercise(newRoutineDraft(4, TODAY)),
   create = async () => 'r9',
   search = searchCatalog,
+  entry = '/rutinas/nueva',
+  source,
 }: Options = {}) {
   const saved: RoutineDraft[] = []
   const repo = {
     nextNumber: async () => 4,
-    get: async () => null,
+    get: async (id: string) => (source?.id === id ? source : null),
     create: async (d: RoutineDraft) => {
       saved.push(d)
       return create(d)
     },
   } as unknown as RoutineRepository
-  const routines = { ...createRoutineUseCases({ routines: repo, catalog: { search }, today: () => TODAY }), newRoutineDraft: draft }
+  const useCases = createRoutineUseCases({ routines: repo, catalog: { search }, today: () => TODAY })
+  const routines = source ? useCases : { ...useCases, newRoutineDraft: draft }
   render(
     <ServicesProvider services={{ routines } as unknown as Services}>
-      <MemoryRouter initialEntries={['/rutinas/nueva']}>
+      <MemoryRouter initialEntries={[entry]}>
         <Routes>
           <Route path="/rutinas/nueva" element={<NewRoutinePage />} />
           <Route path="/rutinas/:routineId" element={<p>Detalle de la rutina</p>} />
@@ -319,6 +346,33 @@ describe('NewRoutinePage', () => {
     await screen.findByLabelText('Nombre')
     save()
     expect((await screen.findByRole('alert')).textContent).toBe('No se pudo guardar. Probá de nuevo.')
+  })
+
+  it('con ?desde=<id> parte de esa rutina: copia los datos, los días y los ejercicios con un nombre nuevo', async () => {
+    const saved = renderPage({ entry: '/rutinas/nueva?desde=r1', source: sourceRoutine })
+    expect(((await screen.findByLabelText('Nombre')) as HTMLInputElement).value).toBe('Rutina #4')
+    expect((screen.getByLabelText('Profe') as HTMLInputElement).value).toBe('Ana')
+    expect(dayLabels()).toEqual(['A', 'B'])
+    save()
+    await screen.findByText('Detalle de la rutina')
+    expect(saved[0]?.days[0]?.items.map((item) => item.exerciseId)).toEqual(['e1'])
+  })
+
+  it.each([
+    ['vacío', '/rutinas/nueva?desde='],
+    ['de una rutina que no existe', '/rutinas/nueva?desde=no-existe'],
+  ])('con ?desde= %s arranca en blanco', async (_, entry) => {
+    renderPage({ entry, source: sourceRoutine })
+    expect(((await screen.findByLabelText('Nombre')) as HTMLInputElement).value).toBe('Rutina #4')
+    expect((screen.getByLabelText('Profe') as HTMLInputElement).value).toBe('')
+    expect(dayLabels()).toEqual(['A', 'B', 'C'])
+  })
+
+  it('con ?desde= vacío pide el borrador sin rutina de base', async () => {
+    const draft = vi.fn(blank)
+    renderPage({ entry: '/rutinas/nueva?desde=', draft })
+    await screen.findByLabelText('Nombre')
+    expect(draft).toHaveBeenCalledWith(undefined)
   })
 
   it('si falla al guardar lo avisa en el formulario', async () => {
