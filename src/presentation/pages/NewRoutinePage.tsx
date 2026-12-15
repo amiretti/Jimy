@@ -13,7 +13,8 @@ import { CardSkeleton, Loading, Skeleton } from '../components/Skeleton'
 export function NewRoutinePage() {
   const { routines } = useServices()
   const navigate = useNavigate()
-  const fromRoutineId = useSearchParams()[0].get('desde') ?? undefined
+  // Sin `desde`, o con `desde` vacío, se arranca en blanco.
+  const fromRoutineId = useSearchParams()[0].get('desde') || undefined
   const state = useAsync(useCallback(() => routines.newRoutineDraft(fromRoutineId), [routines, fromRoutineId]))
 
   const save = async (draft: RoutineDraft) => {

@@ -368,6 +368,13 @@ describe('NewRoutinePage', () => {
     expect(dayLabels()).toEqual(['A', 'B', 'C'])
   })
 
+  it('con ?desde= vacío pide el borrador sin rutina de base', async () => {
+    const draft = vi.fn(blank)
+    renderPage({ entry: '/rutinas/nueva?desde=', draft })
+    await screen.findByLabelText('Nombre')
+    expect(draft).toHaveBeenCalledWith(undefined)
+  })
+
   it('si falla al guardar lo avisa en el formulario', async () => {
     renderPage({ create: () => Promise.reject(new Error('sin conexión')) })
     await screen.findByLabelText('Nombre')

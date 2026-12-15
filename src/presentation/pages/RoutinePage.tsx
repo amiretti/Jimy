@@ -53,7 +53,7 @@ export function RoutinePage() {
         {routine.name} <RoutineStatusBadge routine={routine} />
       </h1>
       <RoutineMeta routine={routine} detail />
-      <Link to={`/rutinas/nueva?desde=${routine.id}`} className="btn btn--secondary btn--block">
+      <Link to={`/rutinas/nueva?desde=${encodeURIComponent(routine.id)}`} className="btn btn--secondary btn--block">
         Crear una rutina a partir de esta
       </Link>
       {routine.days.map((day) => (
