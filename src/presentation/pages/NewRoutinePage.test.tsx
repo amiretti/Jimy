@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { newRoutineDraft, type RoutineDraft } from '@domain/routine/routine-draft'
 import type { Exercise } from '@domain/catalog/exercise'
-import { createRoutineUseCases } from '@application/use-cases/routine-use-cases'
+import { InvalidRoutineDraftError, createRoutineUseCases } from '@application/use-cases/routine-use-cases'
 import type { RoutineRepository } from '@application/ports/ports'
 import { ServicesProvider, type Services } from '../hooks/services'
 import { NewRoutinePage } from './NewRoutinePage'
@@ -312,6 +312,13 @@ describe('NewRoutinePage', () => {
     add.focus()
     fireEvent.click(screen.getByRole('button', { name: 'Quitar el día C' }))
     expect(document.activeElement).toBe(add)
+  })
+
+  it('si el guardado rechaza por una regla que el formulario no ve, avisa que no se pudo guardar', async () => {
+    renderPage({ create: () => Promise.reject(new InvalidRoutineDraftError({ name: 'required' })) })
+    await screen.findByLabelText('Nombre')
+    save()
+    expect((await screen.findByRole('alert')).textContent).toBe('No se pudo guardar. Probá de nuevo.')
   })
 
   it('si falla al guardar lo avisa en el formulario', async () => {

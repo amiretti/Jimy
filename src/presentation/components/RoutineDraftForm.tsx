@@ -3,6 +3,7 @@ import {
   addDay,
   draftItemFromExercise,
   removeDay,
+  hasErrors,
   validateRoutineDraft,
   type DraftDay,
   type PrescriptionErrors,
@@ -102,7 +103,8 @@ export function RoutineDraftForm({ initial, onSave }: RoutineDraftFormProps) {
       await onSave(draft)
     } catch (err) {
       // Las reglas son las del dominio: los errores se muestran recalculándolas sobre el borrador.
-      if (err instanceof InvalidRoutineDraftError) setSaveAttempts((n) => n + 1)
+      // Si el rechazo no se reproduce acá (una regla que el formulario no conoce), se avisa igual.
+      if (err instanceof InvalidRoutineDraftError && hasErrors(validateRoutineDraft(draft))) setSaveAttempts((n) => n + 1)
       else setFormError(SAVE_FAILED)
     } finally {
       setSaving(false)
