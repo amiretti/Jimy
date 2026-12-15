@@ -44,7 +44,10 @@ end $$;
 -- Errors: insufficient_privilege (no user), no_data_found (routine missing, not the user's or deleted),
 -- check_violation (blank name, no exercise left, invalid dates), foreign_key_violation (a day or item id that is not
 -- a non-archived day or item of this routine), unique_violation (the same day or item id twice),
--- not_null_violation (unknown exercise, blank note or blank label).
+-- not_null_violation (unknown exercise, blank note or blank label). Malformed values (an id that is not a uuid, a
+-- non-numeric number, an unknown kind or load type, a bad date, days or items that are not arrays) raise the usual
+-- cast errors (22P02, 22007, 22023, ...). Every error rolls the whole call back.
+-- A note sent without a load type has none.
 create function update_routine(p_routine_id uuid, p_routine jsonb)
 returns void
 language plpgsql security invoker set search_path = public as $$
@@ -145,7 +148,7 @@ begin
         (i.value->>'sets_min')::int, (i.value->>'sets_max')::int,
         (i.value->>'reps_min')::int, (i.value->>'reps_max')::int,
         (i.value->>'duration_min_s')::int, (i.value->>'duration_max_s')::int,
-        coalesce((i.value->>'load_type')::load_type, e.default_load_type, 'kg'),
+        coalesce((i.value->>'load_type')::load_type, case when k.kind = 'note' then 'none'::load_type end, e.default_load_type, 'kg'),
         (i.value->>'load_min')::numeric, (i.value->>'load_max')::numeric,
         nullif(trim(i.value->>'load_label'), ''),
         (i.value->>'warmup_sets')::int, (i.value->>'warmup_reps')::int,

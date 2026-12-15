@@ -178,7 +178,7 @@ declare
   d_a uuid; d_b uuid; d_c uuid; d_d uuid; d_e uuid;
   i_a_bench uuid; i_a_squat uuid; i_note uuid; i_b_press uuid; i_c_bench uuid; i_d_squat uuid;
   i_new_press uuid; i_e_squat uuid; other_day uuid; other_item uuid; foreign_item uuid;
-  s_a uuid; s_c uuid; r_seed uuid; v_number int; snap jsonb; payload jsonb; bad jsonb;
+  s_a uuid; s_c uuid; s_b uuid; r_seed uuid; v_number int; snap jsonb; payload jsonb; bad jsonb;
   -- The routine as it is stored (archived rows included), to prove a failed edit changes nothing.
   snapshot_sql constant text := $q$
     select jsonb_build_object(
@@ -313,6 +313,7 @@ begin
     'update_routine: cambiar el ejercicio toma el nombre del catálogo';
   execute export_sql using r into payload;
 
+
   -- Every rejected edit leaves the routine exactly as it was.
   execute snapshot_sql using r into snap;
   foreach bad in array array[
@@ -396,6 +397,30 @@ begin
   assert (select array_agg(position order by position) = array[0, 1, 2] from routine_days where routine_id = r_seed),
     'update_routine: el seed reenviado queda con posiciones desde 0';
   perform set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+  execute export_sql using r into payload;
+  -- A new note sent without a load type has none (like the seed's notes), not kg.
+  perform update_routine(r, jsonb_set(payload, '{days,2,items}',
+    (payload->'days'->2->'items') || '[{"kind": "note", "name": "Elongar"}]'));
+  assert (select i.load_type = 'none' from routine_items i join routine_days d on d.id = i.day_id
+          where d.routine_id = r and i.kind = 'note' and i.name = 'Elongar' and i.archived_at is null),
+    'update_routine: una nota nueva sin tipo de carga queda sin carga';
+  execute export_sql using r into payload;
+
+  -- A day with no session of its own that holds an item with marks is archived, not deleted:
+  -- the press is marked in a session of day B, then moved to day E, then day E is removed.
+  insert into sessions (routine_day_id) values (d_b) returning id into s_b;
+  insert into session_items (session_id, routine_item_id, status) values (s_b, i_new_press, 'done');
+  perform update_routine(r, jsonb_set(jsonb_set(payload,
+    '{days,0,items}', (payload->'days'->0->'items') || jsonb_build_array(payload->'days'->1->'items'->0)),
+    '{days,1,items}', jsonb_build_array(payload->'days'->1->'items'->1)));
+  assert (select day_id from routine_items where id = i_new_press) = d_e, 'update_routine: el press marcado pasa al día E';
+  execute export_sql using r into payload;
+  perform update_routine(r, jsonb_set(payload, '{days}', (payload->'days') - 0));
+  assert (select archived_at is not null from routine_days where id = d_e)
+     and (select archived_at is not null from routine_items where id = i_new_press)
+     and exists (select 1 from session_items where session_id = s_b and routine_item_id = i_new_press),
+    'update_routine: un día sin sesión propia pero con un ítem marcado se archiva';
+  execute export_sql using r into payload;
   raise notice 'editar rutina: OK';
 end $$;
 
