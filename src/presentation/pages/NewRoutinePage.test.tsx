@@ -55,6 +55,25 @@ interface Options {
   readonly source?: Routine
 }
 
+/** Rutina existente de la que se puede partir con `?desde=r1`. */
+const sourceRoutine: Routine = {
+  id: 'r1',
+  number: 1,
+  name: 'Rutina noviembre',
+  startedOn: '2026-11-23',
+  active: true,
+  trainer: 'Ana',
+  days: [
+    {
+      id: 'd1',
+      label: 'A',
+      position: 0,
+      items: [{ id: 'i1', position: 0, kind: 'exercise', exerciseId: 'e1', name: 'Press de banco plano', load: { type: 'kg' }, perSide: false }],
+    },
+    { id: 'd2', label: 'B', position: 1, items: [] },
+  ],
+}
+
 /** Casos de uso reales (validan con el dominio) sobre un repositorio falso. */
 function renderPage({
   draft = async () => withExercise(newRoutineDraft(4, TODAY)),
@@ -330,30 +349,23 @@ describe('NewRoutinePage', () => {
   })
 
   it('con ?desde=<id> parte de esa rutina: copia los datos, los días y los ejercicios con un nombre nuevo', async () => {
-    const source: Routine = {
-      id: 'r1',
-      number: 1,
-      name: 'Rutina noviembre',
-      startedOn: '2026-11-23',
-      active: true,
-      trainer: 'Ana',
-      days: [
-        {
-          id: 'd1',
-          label: 'A',
-          position: 0,
-          items: [{ id: 'i1', position: 0, kind: 'exercise', exerciseId: 'e1', name: 'Press de banco plano', load: { type: 'kg' }, perSide: false }],
-        },
-        { id: 'd2', label: 'B', position: 1, items: [] },
-      ],
-    }
-    const saved = renderPage({ entry: '/rutinas/nueva?desde=r1', source })
+    const saved = renderPage({ entry: '/rutinas/nueva?desde=r1', source: sourceRoutine })
     expect(((await screen.findByLabelText('Nombre')) as HTMLInputElement).value).toBe('Rutina #4')
     expect((screen.getByLabelText('Profe') as HTMLInputElement).value).toBe('Ana')
     expect(dayLabels()).toEqual(['A', 'B'])
     save()
     await screen.findByText('Detalle de la rutina')
     expect(saved[0]?.days[0]?.items.map((item) => item.exerciseId)).toEqual(['e1'])
+  })
+
+  it.each([
+    ['vacío', '/rutinas/nueva?desde='],
+    ['de una rutina que no existe', '/rutinas/nueva?desde=no-existe'],
+  ])('con ?desde= %s arranca en blanco', async (_, entry) => {
+    renderPage({ entry, source: sourceRoutine })
+    expect(((await screen.findByLabelText('Nombre')) as HTMLInputElement).value).toBe('Rutina #4')
+    expect((screen.getByLabelText('Profe') as HTMLInputElement).value).toBe('')
+    expect(dayLabels()).toEqual(['A', 'B', 'C'])
   })
 
   it('si falla al guardar lo avisa en el formulario', async () => {
