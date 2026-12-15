@@ -424,7 +424,8 @@ h3 {
   display: grid;
   gap: var(--space-1);
 }
-.form input {
+.form input,
+.form textarea {
   min-height: var(--touch-min);
   padding: var(--space-2);
   font: inherit;
@@ -432,6 +433,86 @@ h3 {
   color: var(--color-text);
   border: 1px solid var(--color-border-control);
   border-radius: var(--radius);
+}
+.form textarea {
+  resize: vertical;
+}
+/* El checkbox conserva su tamaño de .check; el área táctil la da la etiqueta */
+.form .check input {
+  min-height: 0;
+  padding: 0;
+}
+.form__optional,
+.form__hint {
+  color: var(--color-muted);
+}
+.form__hint {
+  margin: 0;
+}
+/* Error de un campo: el mensaje escrito es la señal; el borde danger acompaña */
+.field-error {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+.form [aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+/* Días de una rutina nueva */
+.draft-days {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+}
+/* Recibe el foco por código cuando falta un ejercicio */
+.draft-days:focus {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 4px;
+}
+.draft-days legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+}
+.draft-days__list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.draft-day {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+.draft-day__header {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+.draft-day__label {
+  color: var(--color-muted);
+}
+.draft-day__header input {
+  min-width: 0;
+  background: var(--color-bg);
+}
+.draft-day__remove,
+.draft-days__add {
+  min-height: var(--touch-target);
+  min-width: var(--touch-target);
 }
 
 /* Métrica */

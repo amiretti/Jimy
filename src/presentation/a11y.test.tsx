@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import axe from 'axe-core'
 import { LoginPage } from './pages/LoginPage'
@@ -13,6 +13,9 @@ import type { Routine, RoutineItem } from '@domain/routine/routine'
 import { ServicesProvider, type Services } from './hooks/services'
 import { RoutinesPage } from './pages/RoutinesPage'
 import { RoutinePage } from './pages/RoutinePage'
+import { NewRoutinePage } from './pages/NewRoutinePage'
+import { InvalidRoutineDraftError } from '@application/use-cases/routine-use-cases'
+import { newRoutineDraft } from '@domain/routine/routine-draft'
 
 afterEach(cleanup)
 
@@ -110,6 +113,28 @@ describe('accesibilidad (axe-core)', () => {
       </ServicesProvider>,
     )
     await screen.findByRole('region', { name: 'Día A' })
+    expect(await violations(container)).toEqual([])
+  })
+
+  it('nueva rutina, con los errores junto a sus campos', async () => {
+    const newRoutine = {
+      routines: {
+        newRoutineDraft: async () => ({ ...newRoutineDraft(4, '2026-12-14'), active: true }),
+        createRoutine: async () => {
+          throw new InvalidRoutineDraftError({ name: 'required', days: 'needs-exercise', startedOn: 'required' })
+        },
+      },
+    } as unknown as Services
+    const { container } = render(
+      <ServicesProvider services={newRoutine}>
+        <MemoryRouter>
+          <NewRoutinePage />
+        </MemoryRouter>
+      </ServicesProvider>,
+    )
+    expect(await violations(container)).toEqual([]) // en carga
+    fireEvent.click(await screen.findByRole('button', { name: 'Guardar rutina' }))
+    await screen.findByText('Elegí la fecha de inicio.')
     expect(await violations(container)).toEqual([])
   })
 })
