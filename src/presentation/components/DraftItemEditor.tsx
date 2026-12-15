@@ -23,8 +23,10 @@ interface DraftItemEditorProps {
   readonly item: DraftItem
   /** Nombre del día, para distinguir el botón de quitar. */
   readonly dayName: string
-  /** Errores de su prescripción del último intento de guardar. */
+  /** Errores de su prescripción: se muestran desde el primer intento de guardar y se recalculan con cada cambio. */
   readonly errors?: PrescriptionErrors
+  /** Intentos de guardar: en cada uno, si tiene errores, se abre para mostrarlos. */
+  readonly saveAttempts: number
   readonly onChange: (item: DraftItem) => void
   readonly onRemove: () => void
 }
@@ -35,21 +37,12 @@ interface DraftItemEditorProps {
  * y se abre si un intento de guardar le encuentra errores, para que se vean junto a su campo. También arranca abierto
  * si ya trae errores: pasa cuando se vuelve a montar porque se quitó un ejercicio de más arriba.
  */
-export function DraftItemEditor({ item, dayName, errors, onChange, onRemove }: DraftItemEditorProps) {
+export function DraftItemEditor({ item, dayName, errors, saveAttempts, onChange, onRemove }: DraftItemEditorProps) {
   const [open, setOpen] = useState(() => Boolean(errors) || (!item.sets && !item.reps && !item.durationS))
-  const [shownErrors, setShownErrors] = useState(errors)
-  // Los errores se calculan al guardar. Cambiar el tipo de carga la vacía, así que su error deja de
-  // corresponder: se oculta hasta el próximo intento de guardar.
-  const [loadErrorCleared, setLoadErrorCleared] = useState(false)
-  if (errors !== shownErrors) {
-    setShownErrors(errors)
-    setLoadErrorCleared(false)
+  const [seenAttempts, setSeenAttempts] = useState(saveAttempts)
+  if (saveAttempts !== seenAttempts) {
+    setSeenAttempts(saveAttempts)
     if (errors) setOpen(true)
-  }
-  const visibleErrors = loadErrorCleared ? { ...errors, load: undefined } : (errors ?? {})
-  const change = (next: DraftItem) => {
-    if (next.load.type !== item.load.type) setLoadErrorCleared(true)
-    onChange(next)
   }
   const fieldsId = useId()
   const summary = prescription(item)
@@ -73,7 +66,7 @@ export function DraftItemEditor({ item, dayName, errors, onChange, onRemove }: D
           <span className="visually-hidden">{item.name} del día {dayName}</span>
         </button>
       </div>
-      {open && <PrescriptionFields id={fieldsId} item={item} errors={visibleErrors} onChange={change} />}
+      {open && <PrescriptionFields id={fieldsId} item={item} errors={errors ?? {}} onChange={onChange} />}
     </li>
   )
 }

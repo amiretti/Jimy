@@ -119,7 +119,8 @@ describe('accesibilidad (axe-core)', () => {
   it('nueva rutina, con los errores junto a sus campos', async () => {
     const newRoutine = {
       routines: {
-        newRoutineDraft: async () => ({ ...newRoutineDraft(4, '2026-12-14'), active: true }),
+        // Sin nombre, sin ejercicios y activa sin fecha: el formulario muestra lo que dicen las reglas sobre este borrador.
+        newRoutineDraft: async () => ({ ...newRoutineDraft(4, '2026-12-14'), name: '', active: true, startedOn: '' }),
         createRoutine: async () => {
           throw new InvalidRoutineDraftError({ name: 'required', days: 'needs-exercise', startedOn: 'required' })
         },

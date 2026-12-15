@@ -1,8 +1,9 @@
-import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   addDay,
   draftItemFromExercise,
   removeDay,
+  validateRoutineDraft,
   type DraftDay,
   type PrescriptionErrors,
   type RoutineDraft,
@@ -29,26 +30,7 @@ const DAY_LABEL_MESSAGES = {
 
 const SAVE_FAILED = 'No se pudo guardar. Probá de nuevo.'
 
-/**
- * Errores guardados por posición, sin la que se quitó: los siguientes corren un lugar para seguir a su día o ejercicio.
- * Sin errores que queden, `undefined`.
- */
-function withoutPosition<T>(byPosition: Readonly<Record<number, T>> | undefined, removed: number) {
-  const next: Record<number, T> = {}
-  for (const [key, value] of Object.entries(byPosition ?? {})) {
-    const position = Number(key)
-    if (position !== removed) next[position > removed ? position - 1 : position] = value
-  }
-  return Object.keys(next).length > 0 ? next : undefined
-}
-
-/** Errores de la prescripción sin el ejercicio que se quitó de un día; los demás días quedan igual. */
-function withoutItem(items: RoutineDraftErrors['items'], day: number, item: number): RoutineDraftErrors['items'] {
-  const dayErrors = withoutPosition(items?.[day], item)
-  const others = Object.fromEntries(Object.entries(items ?? {}).filter(([key]) => Number(key) !== day))
-  if (dayErrors) return { ...others, [day]: dayErrors }
-  return Object.keys(others).length > 0 ? others : undefined
-}
+const NO_ERRORS: RoutineDraftErrors = {}
 
 interface RoutineDraftFormProps {
   readonly initial: RoutineDraft
@@ -60,7 +42,10 @@ interface RoutineDraftFormProps {
 export function RoutineDraftForm({ initial, onSave }: RoutineDraftFormProps) {
   const [draft, setDraft] = useState(initial)
   const [saving, setSaving] = useState(false)
-  const [errors, setErrors] = useState<RoutineDraftErrors>({})
+  // Hasta el primer intento de guardar no se muestran errores; desde ahí se recalculan con cada cambio,
+  // así un error se va apenas se corrige y ninguno queda viejo después de quitar, cambiar o mover algo.
+  const [saveAttempts, setSaveAttempts] = useState(0)
+  const errors = useMemo(() => (saveAttempts > 0 ? validateRoutineDraft(draft) : NO_ERRORS), [saveAttempts, draft])
   const [formError, setFormError] = useState<string | null>(null)
   const id = useId()
   const nameRef = useRef<HTMLInputElement>(null)
@@ -71,14 +56,11 @@ export function RoutineDraftForm({ initial, onSave }: RoutineDraftFormProps) {
   // lo que se está escribiendo en los demás (búsqueda, editores abiertos) no pase a otro día.
   const nextDayKey = useRef(initial.days.length)
   const [dayKeys, setDayKeys] = useState(() => initial.days.map((_, i) => i))
-  // El foco se mueve solo después de un intento de guardar, no cuando cambian los errores por otra causa.
-  const focusFirstError = useRef(false)
-
   // Después de cada intento fallido, el foco va al primer campo con error (ya con su mensaje en pantalla).
+  // Solo al guardar: mientras se edita, los errores cambian pero el foco se queda donde está.
   // En el mismo commit que muestra los errores, así el foco no llega tarde a algo que ya cambió.
   useLayoutEffect(() => {
-    if (!focusFirstError.current) return
-    focusFirstError.current = false
+    if (saveAttempts === 0) return
     const firstDay = errors.dayLabels && Math.min(...Object.keys(errors.dayLabels).map(Number))
     // Los ejercicios con error ya se abrieron: el primer campo inválido de la prescripción está en pantalla.
     const firstItemField = errors.items && daysRef.current?.querySelector<HTMLElement>('.draft-items [aria-invalid="true"]')
@@ -94,7 +76,9 @@ export function RoutineDraftForm({ initial, onSave }: RoutineDraftFormProps) {
               ? startedOnRef.current
               : null
     first?.focus()
-  }, [errors])
+    // Solo depende del intento: los errores se leen del render de ese intento.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saveAttempts])
 
   const update = (changes: Partial<RoutineDraft>) => setDraft((current) => ({ ...current, ...changes }))
   const updateDay = (index: number, day: DraftDay) => update({ days: draft.days.map((d, i) => (i === index ? day : d)) })
@@ -116,16 +100,10 @@ export function RoutineDraftForm({ initial, onSave }: RoutineDraftFormProps) {
     setFormError(null)
     try {
       await onSave(draft)
-      setErrors({})
     } catch (err) {
-      if (err instanceof InvalidRoutineDraftError) {
-        focusFirstError.current = true
-        setErrors(err.errors)
-      }
-      else {
-        setErrors({})
-        setFormError(SAVE_FAILED)
-      }
+      // Las reglas son las del dominio: los errores se muestran recalculándolas sobre el borrador.
+      if (err instanceof InvalidRoutineDraftError) setSaveAttempts((n) => n + 1)
+      else setFormError(SAVE_FAILED)
     } finally {
       setSaving(false)
     }
@@ -179,21 +157,17 @@ export function RoutineDraftForm({ initial, onSave }: RoutineDraftFormProps) {
               position={index + 1}
               labelError={errors.dayLabels?.[index]}
               itemErrors={errors.items?.[index]}
+              saveAttempts={saveAttempts}
               labelRef={(input) => {
                 dayLabelRefs.current[index] = input
               }}
               onChange={(changed) => updateDay(index, changed)}
               onRemoveItem={(itemIndex) => {
                 updateDay(index, { ...day, items: day.items.filter((_, j) => j !== itemIndex) })
-                // Los errores de la prescripción van por posición: siguen a su ejercicio, no al que ocupa su lugar.
-                setErrors((current) => ({ ...current, items: withoutItem(current.items, index, itemIndex) }))
               }}
               onRemove={() => {
                 update({ days: removeDay(draft.days, index) })
                 setDayKeys((keys) => keys.filter((_, i) => i !== index))
-                // Los errores de letra van por posición: al quitar un día dejarían de corresponder.
-                // Los de la prescripción siguen a su día.
-                setErrors((current) => ({ ...current, dayLabels: undefined, items: withoutPosition(current.items, index) }))
               }}
             />
           ))}
@@ -251,6 +225,8 @@ interface DraftDayFieldsProps {
   readonly labelError?: DayLabelError
   /** Errores de la prescripción de sus ejercicios, por posición. */
   readonly itemErrors?: Readonly<Record<number, PrescriptionErrors>>
+  /** Intentos de guardar: en cada uno se abren los ejercicios con errores. */
+  readonly saveAttempts: number
   readonly labelRef: (input: HTMLInputElement | null) => void
   readonly onChange: (day: DraftDay) => void
   readonly onRemoveItem: (index: number) => void
@@ -258,7 +234,17 @@ interface DraftDayFieldsProps {
 }
 
 /** Un día del borrador: su nombre, quitarlo, sus ejercicios con su prescripción y el buscador para agregar más. */
-function DraftDayFields({ day, position, labelError, itemErrors, labelRef, onChange, onRemoveItem, onRemove }: DraftDayFieldsProps) {
+function DraftDayFields({
+  day,
+  position,
+  labelError,
+  itemErrors,
+  saveAttempts,
+  labelRef,
+  onChange,
+  onRemoveItem,
+  onRemove,
+}: DraftDayFieldsProps) {
   const inputId = useId()
   const errorId = `${inputId}-error`
   const name = day.label.trim() || `${position}`
@@ -295,6 +281,7 @@ function DraftDayFields({ day, position, labelError, itemErrors, labelRef, onCha
               item={item}
               dayName={name}
               errors={itemErrors?.[i]}
+              saveAttempts={saveAttempts}
               onChange={(changed) => onChange({ ...day, items: day.items.map((it, j) => (j === i ? changed : it)) })}
               onRemove={() => onRemoveItem(i)}
             />

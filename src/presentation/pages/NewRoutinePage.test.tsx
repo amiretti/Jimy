@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { newRoutineDraft, type RoutineDraft } from '@domain/routine/routine-draft'
 import type { Exercise } from '@domain/catalog/exercise'
@@ -252,6 +252,45 @@ describe('NewRoutinePage', () => {
     for (const input of screen.getAllByRole('textbox', { name: /^Día \d+$/ })) {
       expect(input.getAttribute('aria-invalid')).toBeNull()
     }
+  })
+
+  it('después de un intento fallido, el error se va apenas se corrige, sin volver a guardar', async () => {
+    renderPage()
+    const name = await screen.findByLabelText('Nombre')
+    fireEvent.change(name, { target: { value: ' ' } })
+    save()
+    await screen.findByText('Poné un nombre a la rutina.')
+    fireEvent.change(name, { target: { value: 'Rutina de diciembre' } })
+    expect(screen.queryByText('Poné un nombre a la rutina.')).toBeNull()
+    expect(name.getAttribute('aria-invalid')).toBeNull()
+  })
+
+  it('volver a guardar con el mismo error vuelve a enfocarlo', async () => {
+    renderPage()
+    const name = await screen.findByLabelText('Nombre')
+    fireEvent.change(name, { target: { value: ' ' } })
+    save()
+    await screen.findByText('Poné un nombre a la rutina.')
+    const add = screen.getByRole('button', { name: 'Agregar día' })
+    add.focus()
+    save()
+    await waitFor(() => expect(document.activeElement).toBe(name))
+  })
+
+  it('al quitar un día, los errores de letra de los demás siguen a su día', async () => {
+    renderPage()
+    await screen.findByLabelText('Nombre')
+    const [, second, third] = screen.getAllByRole('textbox', { name: /^Día \d+$/ })
+    fireEvent.change(second!, { target: { value: 'C' } })
+    fireEvent.change(third!, { target: { value: 'C' } })
+    save()
+    await screen.findAllByText('Esa letra ya la usa otro día.')
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar el día A' }))
+    // Quedan C y C: la segunda sigue repetida, ahora en el lugar 2.
+    const [kept, repeated] = screen.getAllByRole('textbox', { name: /^Día \d+$/ })
+    expect(kept!.getAttribute('aria-invalid')).toBeNull()
+    expect(repeated!.getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getByText('Esa letra ya la usa otro día.').id).toBe(repeated!.getAttribute('aria-describedby'))
   })
 
   it('al quitar un día, lo que se estaba escribiendo en los otros días se queda en su día', async () => {
@@ -606,6 +645,21 @@ describe('NewRoutinePage', () => {
       // Volver a kilos no trae de vuelta el error: la carga empezó de cero.
       fireEvent.change(select, { target: { value: 'kg' } })
       expect(screen.queryByText('No puede ser negativo.')).toBeNull()
+    })
+
+    it('al cambiar cómo se mide, el error de las reps no queda en los campos vacíos', async () => {
+      renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'banco', 'Press de banco plano')
+      type('Reps mín de Press de banco plano', '12')
+      type('Reps máx de Press de banco plano', '8')
+      save()
+      await screen.findByText('El mínimo no puede ser mayor que el máximo.')
+      const fields = within(prescriptionOf('Press de banco plano'))
+      fireEvent.click(fields.getByRole('radio', { name: 'Tiempo' }))
+      fireEvent.click(fields.getByRole('radio', { name: 'Reps' }))
+      expect(screen.queryByText('El mínimo no puede ser mayor que el máximo.')).toBeNull()
+      expect(screen.getByLabelText('Reps mín de Press de banco plano').getAttribute('aria-invalid')).toBeNull()
     })
 
     it('después de corregir los valores, la rutina se guarda', async () => {
