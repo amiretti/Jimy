@@ -138,6 +138,32 @@ describe('accesibilidad (axe-core)', () => {
     expect(await violations(container)).toEqual([])
   })
 
+  it('nueva rutina, con errores en la prescripción de un ejercicio', async () => {
+    const bench = { id: 'e1', name: 'Press de banco plano', slug: 'press-de-banco-plano', aliases: [], muscleGroups: [], defaultLoadType: 'kg' as const }
+    const withErrors = {
+      routines: {
+        newRoutineDraft: async () => {
+          const draft = newRoutineDraft(4, '2026-12-14')
+          const item = { ...draftItemFromExercise(bench), sets: { min: 4, max: 3 }, load: { type: 'kg' as const, min: -5 } }
+          return { ...draft, days: draft.days.map((day, i) => (i === 0 ? { ...day, items: [item] } : day)) }
+        },
+        createRoutine: async () => {
+          throw new InvalidRoutineDraftError({ items: { 0: { 0: { sets: 'inverted', load: 'negative' } } } })
+        },
+      },
+    } as unknown as Services
+    const { container } = render(
+      <ServicesProvider services={withErrors}>
+        <MemoryRouter>
+          <NewRoutinePage />
+        </MemoryRouter>
+      </ServicesProvider>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Guardar rutina' }))
+    await screen.findByText('El mínimo no puede ser mayor que el máximo.')
+    expect(await violations(container)).toEqual([])
+  })
+
   it('nueva rutina, con un ejercicio abierto para editar y resultados del buscador', async () => {
     const bench = { id: 'e1', name: 'Press de banco plano', slug: 'press-de-banco-plano', aliases: [], muscleGroups: [], defaultLoadType: 'kg' as const }
     const withExercise = {

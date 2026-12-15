@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { formatPrescription, type LoadType, type Range } from '@domain/routine/routine'
-import type { DraftItem } from '@domain/routine/routine-draft'
+import type { DraftItem, PrescriptionError, PrescriptionErrors } from '@domain/routine/routine-draft'
 
 const LOAD_TYPES = {
   kg: 'Kilos',
@@ -10,22 +10,37 @@ const LOAD_TYPES = {
   none: 'Sin carga',
 } as const satisfies Record<LoadType, string>
 
+const ERROR_MESSAGES = {
+  negative: 'No puede ser negativo.',
+  'not-integer': 'Tiene que ser un número entero.',
+  inverted: 'El mínimo no puede ser mayor que el máximo.',
+  incomplete: 'Completá las series y las reps de la aproximación.',
+} as const satisfies Record<PrescriptionError, string>
+
 type Measure = 'reps' | 'time'
 
 interface DraftItemEditorProps {
   readonly item: DraftItem
   /** Nombre del día, para distinguir el botón de quitar. */
   readonly dayName: string
+  /** Errores de su prescripción del último intento de guardar. */
+  readonly errors?: PrescriptionErrors
   readonly onChange: (item: DraftItem) => void
   readonly onRemove: () => void
 }
 
 /**
  * Un ejercicio del día con su prescripción: series, reps o tiempo, carga, aproximación y notas.
- * Se pliega para que un día con muchos ejercicios siga siendo corto; arranca abierto si todavía no tiene prescripción.
+ * Se pliega para que un día con muchos ejercicios siga siendo corto; arranca abierto si todavía no tiene prescripción
+ * y se abre si un intento de guardar le encuentra errores, para que se vean junto a su campo.
  */
-export function DraftItemEditor({ item, dayName, onChange, onRemove }: DraftItemEditorProps) {
+export function DraftItemEditor({ item, dayName, errors, onChange, onRemove }: DraftItemEditorProps) {
   const [open, setOpen] = useState(() => !item.sets && !item.reps && !item.durationS)
+  const [shownErrors, setShownErrors] = useState(errors)
+  if (errors !== shownErrors) {
+    setShownErrors(errors)
+    if (errors) setOpen(true)
+  }
   const fieldsId = useId()
   const summary = prescription(item)
 
@@ -48,7 +63,7 @@ export function DraftItemEditor({ item, dayName, onChange, onRemove }: DraftItem
           <span className="visually-hidden">{item.name} del día {dayName}</span>
         </button>
       </div>
-      {open && <PrescriptionFields id={fieldsId} item={item} onChange={onChange} />}
+      {open && <PrescriptionFields id={fieldsId} item={item} errors={errors ?? {}} onChange={onChange} />}
     </li>
   )
 }
@@ -56,10 +71,11 @@ export function DraftItemEditor({ item, dayName, onChange, onRemove }: DraftItem
 interface PrescriptionFieldsProps {
   readonly id: string
   readonly item: DraftItem
+  readonly errors: PrescriptionErrors
   readonly onChange: (item: DraftItem) => void
 }
 
-function PrescriptionFields({ id, item, onChange }: PrescriptionFieldsProps) {
+function PrescriptionFields({ id, item, errors, onChange }: PrescriptionFieldsProps) {
   const name = item.name
   const update = (changes: Partial<DraftItem>) => onChange({ ...item, ...changes })
   const measured: Measure | undefined = item.durationS ? 'time' : item.reps ? 'reps' : undefined
@@ -76,7 +92,7 @@ function PrescriptionFields({ id, item, onChange }: PrescriptionFieldsProps) {
   return (
     <fieldset id={id} className="draft-item__fields">
       <legend className="visually-hidden">Prescripción de {name}</legend>
-      <RangeFields legend="Series" subject={name} value={item.sets} onChange={(sets) => update({ sets })} />
+      <RangeFields legend="Series" subject={name} value={item.sets} error={errors.sets} onChange={(sets) => update({ sets })} />
 
       <fieldset className="segmented">
         <legend className="draft-field__legend">Se mide en</legend>
@@ -93,13 +109,21 @@ function PrescriptionFields({ id, item, onChange }: PrescriptionFieldsProps) {
         ))}
       </fieldset>
       {measure === 'reps' ? (
-        <RangeFields key="reps" legend="Reps" subject={name} value={item.reps} onChange={(reps) => update({ reps })} />
+        <RangeFields
+          key="reps"
+          legend="Reps"
+          subject={name}
+          value={item.reps}
+          error={errors.reps}
+          onChange={(reps) => update({ reps })}
+        />
       ) : (
         <RangeFields
           key="time"
           legend="Segundos"
           subject={name}
           value={item.durationS}
+          error={errors.durationS}
           onChange={(durationS) => update({ durationS })}
         />
       )}
@@ -114,6 +138,8 @@ function PrescriptionFields({ id, item, onChange }: PrescriptionFieldsProps) {
           value={item.load.type}
           // Cada tipo de carga tiene sus propios datos: al cambiarlo, empiezan vacíos.
           onChange={(e) => update({ load: { type: e.target.value as LoadType } })}
+          // Sin los campos de kilos a la vista, el error de la carga va junto al tipo.
+          {...(errors.load && item.load.type !== 'kg' && invalidProps(`${id}-load-error`))}
         >
           {Object.entries(LOAD_TYPES).map(([value, label]) => (
             <option key={value} value={value}>
@@ -121,6 +147,7 @@ function PrescriptionFields({ id, item, onChange }: PrescriptionFieldsProps) {
             </option>
           ))}
         </select>
+        {item.load.type !== 'kg' && <FieldError id={`${id}-load-error`} error={errors.load} />}
       </div>
       {item.load.type === 'kg' && (
         <fieldset className="draft-field">
@@ -131,6 +158,7 @@ function PrescriptionFields({ id, item, onChange }: PrescriptionFieldsProps) {
             subject={name}
             decimal
             value={item.load.min}
+            errorId={errors.load && `${id}-load-error`}
             onChange={(min) => update({ load: { ...item.load, min } })}
           />
           <NumberField
@@ -139,8 +167,10 @@ function PrescriptionFields({ id, item, onChange }: PrescriptionFieldsProps) {
             subject={name}
             decimal
             value={item.load.max}
+            errorId={errors.load && `${id}-load-error`}
             onChange={(max) => update({ load: { ...item.load, max } })}
           />
+          <FieldError id={`${id}-load-error`} error={errors.load} />
         </fieldset>
       )}
       {item.load.type === 'band' && (
@@ -158,7 +188,7 @@ function PrescriptionFields({ id, item, onChange }: PrescriptionFieldsProps) {
         </div>
       )}
 
-      <WarmupFields subject={name} value={item.warmup} onChange={(warmup) => update({ warmup })} />
+      <WarmupFields subject={name} value={item.warmup} error={errors.warmup} onChange={(warmup) => update({ warmup })} />
 
       <div className="form__row">
         <label htmlFor={`${id}-notes`}>
@@ -176,9 +206,19 @@ function PrescriptionFields({ id, item, onChange }: PrescriptionFieldsProps) {
   )
 }
 
-/** La prescripción de un ejercicio del borrador, con el mismo formato que en el detalle de la rutina. */
-const prescription = (item: DraftItem) =>
-  formatPrescription({ ...item, id: item.exerciseId, position: 0, kind: 'exercise', perSide: false })
+/**
+ * La prescripción de un ejercicio del borrador, con el mismo formato que en el detalle de la rutina.
+ * Una aproximación a medio cargar todavía no se muestra.
+ */
+const prescription = ({ warmup, ...item }: DraftItem) =>
+  formatPrescription({
+    ...item,
+    warmup: warmup?.sets !== undefined && warmup.reps !== undefined ? { sets: warmup.sets, reps: warmup.reps } : undefined,
+    id: item.exerciseId,
+    position: 0,
+    kind: 'exercise',
+    perSide: false,
+  })
 
 const blankToUndefined = (text: string) => (text.trim() === '' ? undefined : text)
 
@@ -189,6 +229,18 @@ const toNumber = (text: string) => {
   return Number.isFinite(value) ? value : undefined
 }
 const toText = (value: number | undefined) => (value === undefined ? '' : String(value))
+
+/** Props de accesibilidad de un campo con error: inválido y descrito por su mensaje. */
+const invalidProps = (errorId: string) => ({ 'aria-invalid': true, 'aria-describedby': errorId })
+
+/** Mensaje de error de un campo de la prescripción, junto al campo. */
+function FieldError({ id, error }: { readonly id: string; readonly error: PrescriptionError | undefined }) {
+  return error ? (
+    <p id={id} className="field-error">
+      {ERROR_MESSAGES[error]}
+    </p>
+  ) : null
+}
 
 /**
  * Texto de campos numéricos que se traduce a un valor del dominio.
@@ -214,6 +266,8 @@ interface NumberFieldProps {
   readonly subject: string
   readonly value: number | undefined
   readonly decimal?: boolean
+  /** Id del mensaje de error del campo, si tiene uno. */
+  readonly errorId?: string
   readonly onChange: (value: number | undefined) => void
 }
 
@@ -228,7 +282,7 @@ interface NumberInputProps extends Omit<NumberFieldProps, 'value' | 'onChange'> 
   readonly onText: (text: string) => void
 }
 
-function NumberInput({ label, hiddenPrefix, subject, decimal, text, onText }: NumberInputProps) {
+function NumberInput({ label, hiddenPrefix, subject, decimal, errorId, text, onText }: NumberInputProps) {
   const id = useId()
   return (
     <div className="draft-field__number">
@@ -245,6 +299,7 @@ function NumberInput({ label, hiddenPrefix, subject, decimal, text, onText }: Nu
         inputMode={decimal ? 'decimal' : 'numeric'}
         value={text}
         onChange={(e) => onText(e.target.value)}
+        {...(errorId && invalidProps(errorId))}
       />
     </div>
   )
@@ -254,6 +309,7 @@ interface RangeFieldsProps {
   readonly legend: string
   readonly subject: string
   readonly value: Range | undefined
+  readonly error?: PrescriptionErrors['sets']
   readonly onChange: (value: Range | undefined) => void
 }
 
@@ -267,36 +323,50 @@ const parseRange = ([minText = '', maxText = '']: string[]): Range | undefined =
 const rangeTexts = (range: Range | undefined) =>
   range ? [toText(range.min), range.max === range.min ? '' : toText(range.max)] : ['', '']
 
-function RangeFields({ legend, subject, value, onChange }: RangeFieldsProps) {
+function RangeFields({ legend, subject, value, error, onChange }: RangeFieldsProps) {
   const [[min = '', max = ''], change] = useNumberTexts(value, rangeTexts, parseRange, onChange)
+  const errorId = `${useId()}-error`
+  const input = { hiddenPrefix: legend, subject, errorId: error && errorId }
   return (
     <fieldset className="draft-field">
       <legend className="draft-field__legend">{legend}</legend>
-      <NumberInput label="mín" hiddenPrefix={legend} subject={subject} text={min} onText={(t) => change(0, t)} />
-      <NumberInput label="máx" hiddenPrefix={legend} subject={subject} text={max} onText={(t) => change(1, t)} />
+      <NumberInput label="mín" {...input} text={min} onText={(t) => change(0, t)} />
+      <NumberInput label="máx" {...input} text={max} onText={(t) => change(1, t)} />
+      <FieldError id={errorId} error={error} />
     </fieldset>
   )
 }
 
 type Warmup = DraftItem['warmup']
 
-/** La aproximación cuenta solo con series y reps. */
+/** Sin series ni reps, sin aproximación; con una sola, queda a medio cargar para que el dominio lo marque al guardar. */
 const parseWarmup = ([setsText = '', repsText = '']: string[]): Warmup => {
   const sets = toNumber(setsText)
   const reps = toNumber(repsText)
-  return sets === undefined || reps === undefined ? undefined : { sets, reps }
+  if (sets === undefined && reps === undefined) return undefined
+  return { ...(sets !== undefined && { sets }), ...(reps !== undefined && { reps }) }
 }
 const warmupTexts = (warmup: Warmup) => (warmup ? [toText(warmup.sets), toText(warmup.reps)] : ['', ''])
 
-function WarmupFields({ subject, value, onChange }: { readonly subject: string; readonly value: Warmup; readonly onChange: (value: Warmup) => void }) {
+interface WarmupFieldsProps {
+  readonly subject: string
+  readonly value: Warmup
+  readonly error?: PrescriptionErrors['warmup']
+  readonly onChange: (value: Warmup) => void
+}
+
+function WarmupFields({ subject, value, error, onChange }: WarmupFieldsProps) {
   const [[sets = '', reps = ''], change] = useNumberTexts(value, warmupTexts, parseWarmup, onChange)
+  const errorId = `${useId()}-error`
+  const input = { subject: `aproximación de ${subject}`, errorId: error && errorId }
   return (
     <fieldset className="draft-field">
       <legend className="draft-field__legend">
         Aproximación <span className="form__optional">(opcional)</span>
       </legend>
-      <NumberInput label="Series" subject={`aproximación de ${subject}`} text={sets} onText={(t) => change(0, t)} />
-      <NumberInput label="Reps" subject={`aproximación de ${subject}`} text={reps} onText={(t) => change(1, t)} />
+      <NumberInput label="Series" {...input} text={sets} onText={(t) => change(0, t)} />
+      <NumberInput label="Reps" {...input} text={reps} onText={(t) => change(1, t)} />
+      <FieldError id={errorId} error={error} />
     </fieldset>
   )
 }

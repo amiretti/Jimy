@@ -151,6 +151,77 @@ describe('validateRoutineDraft', () => {
   it('si queda planificada no mira la fecha de inicio', () => {
     expect(validateRoutineDraft(draft({ active: false, startedOn: '' }))).toEqual({})
   })
+
+  describe('rangos de la prescripción', () => {
+    /** Borrador con un solo ejercicio en el día A, con estos cambios a su prescripción. */
+    const withItem = (over: Partial<DraftItem>) => draft({ days: [{ label: 'A', items: [{ ...bench, ...over }] }] })
+
+    it('un rango con mínimo igual al máximo, o en cero, no tiene errores', () => {
+      expect(
+        validateRoutineDraft(
+          withItem({
+            sets: { min: 0, max: 0 },
+            reps: { min: 8, max: 8 },
+            load: { type: 'kg', min: 40, max: 40 },
+            warmup: { sets: 0, reps: 0 },
+          }),
+        ),
+      ).toEqual({})
+    })
+
+    it('el mínimo de series, reps o segundos no puede ser mayor que el máximo', () => {
+      expect(validateRoutineDraft(withItem({ sets: { min: 4, max: 3 } }))).toEqual({ items: { 0: { 0: { sets: 'inverted' } } } })
+      expect(validateRoutineDraft(withItem({ reps: { min: 12, max: 8 } }))).toEqual({ items: { 0: { 0: { reps: 'inverted' } } } })
+      expect(validateRoutineDraft(withItem({ durationS: { min: 45, max: 30 } }))).toEqual({
+        items: { 0: { 0: { durationS: 'inverted' } } },
+      })
+    })
+
+    it('los kilos mínimos no pueden ser más que los máximos', () => {
+      expect(validateRoutineDraft(withItem({ load: { type: 'kg', min: 60, max: 40 } }))).toEqual({
+        items: { 0: { 0: { load: 'inverted' } } },
+      })
+    })
+
+    it('series, reps, segundos y kilos no pueden ser negativos', () => {
+      expect(validateRoutineDraft(withItem({ sets: { min: -1, max: 3 } }))).toEqual({ items: { 0: { 0: { sets: 'negative' } } } })
+      expect(validateRoutineDraft(withItem({ reps: { min: -12, max: -8 } }))).toEqual({ items: { 0: { 0: { reps: 'negative' } } } })
+      expect(validateRoutineDraft(withItem({ durationS: { min: 30, max: -45 } }))).toEqual({
+        items: { 0: { 0: { durationS: 'negative' } } },
+      })
+      expect(validateRoutineDraft(withItem({ load: { type: 'kg', min: -5 } }))).toEqual({ items: { 0: { 0: { load: 'negative' } } } })
+      expect(validateRoutineDraft(withItem({ load: { type: 'kg', max: -5 } }))).toEqual({ items: { 0: { 0: { load: 'negative' } } } })
+    })
+
+    it('la aproximación no puede tener series ni reps negativas', () => {
+      expect(validateRoutineDraft(withItem({ warmup: { sets: -1, reps: 10 } }))).toEqual({ items: { 0: { 0: { warmup: 'negative' } } } })
+      expect(validateRoutineDraft(withItem({ warmup: { sets: 1, reps: -10 } }))).toEqual({ items: { 0: { 0: { warmup: 'negative' } } } })
+    })
+
+    it('series, reps, segundos y la aproximación son números enteros; los kilos pueden tener decimales', () => {
+      expect(validateRoutineDraft(withItem({ sets: { min: 3, max: 4.5 } }))).toEqual({ items: { 0: { 0: { sets: 'not-integer' } } } })
+      expect(validateRoutineDraft(withItem({ reps: { min: 8.5, max: 12 } }))).toEqual({ items: { 0: { 0: { reps: 'not-integer' } } } })
+      expect(validateRoutineDraft(withItem({ durationS: { min: 30.5, max: 30.5 } }))).toEqual({
+        items: { 0: { 0: { durationS: 'not-integer' } } },
+      })
+      expect(validateRoutineDraft(withItem({ warmup: { sets: 1.5, reps: 10 } }))).toEqual({ items: { 0: { 0: { warmup: 'not-integer' } } } })
+      expect(validateRoutineDraft(withItem({ warmup: { sets: 1, reps: 10.5 } }))).toEqual({ items: { 0: { 0: { warmup: 'not-integer' } } } })
+      expect(validateRoutineDraft(withItem({ load: { type: 'kg', min: 12.5, max: 17.5 } }))).toEqual({})
+    })
+
+    it('la aproximación lleva series y reps, no una sola', () => {
+      expect(validateRoutineDraft(withItem({ warmup: { sets: 1 } }))).toEqual({ items: { 0: { 0: { warmup: 'incomplete' } } } })
+      expect(validateRoutineDraft(withItem({ warmup: { reps: 10 } }))).toEqual({ items: { 0: { 0: { warmup: 'incomplete' } } } })
+    })
+
+    it('los errores van por día y por posición del ejercicio', () => {
+      const days = [
+        { label: 'A', items: [bench] },
+        { label: 'B', items: [bench, { ...bench, sets: { min: 5, max: 3 }, reps: { min: -1, max: 8 } }] },
+      ]
+      expect(validateRoutineDraft(draft({ days }))).toEqual({ items: { 1: { 1: { sets: 'inverted', reps: 'negative' } } } })
+    })
+  })
 })
 
 describe('draftItemFromExercise', () => {

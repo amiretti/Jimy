@@ -9,8 +9,8 @@ export interface DraftItem {
   readonly reps?: Range
   readonly durationS?: Range
   readonly load: LoadPrescription
-  /** Series de aproximación. */
-  readonly warmup?: { readonly sets: number; readonly reps: number }
+  /** Series de aproximación. Puede quedar a medio cargar mientras se edita: para guardarla necesita las dos. */
+  readonly warmup?: { readonly sets?: number; readonly reps?: number }
   readonly notes?: string
 }
 
@@ -38,6 +38,26 @@ export type RoutineDraftErrors = {
   readonly startedOn?: 'required'
   /** Errores de la letra de cada día, por posición. */
   readonly dayLabels?: Readonly<Record<number, 'required' | 'duplicate'>>
+  /** Errores de la prescripción de cada ejercicio: por posición del día y, dentro, por posición del ejercicio. */
+  readonly items?: Readonly<Record<number, Readonly<Record<number, PrescriptionErrors>>>>
+}
+
+/**
+ * Errores de un campo de la prescripción: un valor negativo, con decimales donde se cuentan enteros,
+ * el mínimo mayor que el máximo o una aproximación con solo las series o solo las reps.
+ */
+export type PrescriptionError = 'negative' | 'not-integer' | 'inverted' | 'incomplete'
+
+/** Un rango de series, reps o segundos: se cuentan en enteros. */
+type CountRangeError = Exclude<PrescriptionError, 'incomplete'>
+
+export type PrescriptionErrors = {
+  readonly sets?: CountRangeError
+  readonly reps?: CountRangeError
+  readonly durationS?: CountRangeError
+  /** Kilos mínimos y máximos: pueden tener decimales, como 12.5 kg. */
+  readonly load?: Exclude<CountRangeError, 'not-integer'>
+  readonly warmup?: Exclude<PrescriptionError, 'inverted'>
 }
 
 /** Letras de los días: A, B, C… */
@@ -117,8 +137,8 @@ const isIsoDate = (value: string) => {
 }
 
 /**
- * Reglas para guardar una rutina: nombre, al menos un día con un ejercicio, una letra por día sin repetir
- * y los invariantes de fechas de #3
+ * Reglas para guardar una rutina: nombre, al menos un día con un ejercicio, una letra por día sin repetir,
+ * rangos de la prescripción sin negativos ni el mínimo por encima del máximo y los invariantes de fechas de #3
  * (una rutina activa tiene fecha de inicio y no tiene fin; una rutina nueva nunca tiene fecha de fin).
  */
 export function validateRoutineDraft(draft: RoutineDraft): RoutineDraftErrors {
@@ -127,7 +147,58 @@ export function validateRoutineDraft(draft: RoutineDraft): RoutineDraftErrors {
     ...(!draft.days.some((day) => day.items.length > 0) && { days: 'needs-exercise' as const }),
     ...(draft.active && !isIsoDate(draft.startedOn) && { startedOn: 'required' as const }),
     ...dayLabelErrors(draft.days),
+    ...itemErrors(draft.days),
   }
+}
+
+const isNegative = (value: number | undefined) => value !== undefined && value < 0
+const isFraction = (value: number | undefined) => value !== undefined && !Number.isInteger(value)
+
+/** Kilos: ningún valor negativo y, con los dos, el mínimo no supera al máximo. Cero vale. */
+function loadError(min: number | undefined, max: number | undefined) {
+  if (isNegative(min) || isNegative(max)) return 'negative'
+  if (min !== undefined && max !== undefined && min > max) return 'inverted'
+  return undefined
+}
+
+/** Series, reps o segundos: como los kilos, pero en números enteros. */
+function countRangeError(range: Range | undefined): CountRangeError | undefined {
+  if (!range) return undefined
+  if (isNegative(range.min) || isNegative(range.max)) return 'negative'
+  if (isFraction(range.min) || isFraction(range.max)) return 'not-integer'
+  return loadError(range.min, range.max)
+}
+
+/** Aproximación: series y reps enteras, sin negativos y las dos cargadas. */
+function warmupError(warmup: DraftItem['warmup']): PrescriptionErrors['warmup'] {
+  if (!warmup) return undefined
+  if (isNegative(warmup.sets) || isNegative(warmup.reps)) return 'negative'
+  if (isFraction(warmup.sets) || isFraction(warmup.reps)) return 'not-integer'
+  if (warmup.sets === undefined || warmup.reps === undefined) return 'incomplete'
+  return undefined
+}
+
+function prescriptionErrors(item: DraftItem): PrescriptionErrors {
+  const errors: PrescriptionErrors = {
+    sets: countRangeError(item.sets),
+    reps: countRangeError(item.reps),
+    durationS: countRangeError(item.durationS),
+    load: loadError(item.load.min, item.load.max),
+    warmup: warmupError(item.warmup),
+  }
+  return Object.fromEntries(Object.entries(errors).filter(([, error]) => error !== undefined))
+}
+
+/** Solo los ejercicios con algún error, así un borrador válido no trae `items`. */
+function itemErrors(days: readonly DraftDay[]): Pick<RoutineDraftErrors, 'items'> {
+  const errors: Record<number, Record<number, PrescriptionErrors>> = {}
+  days.forEach((day, dayIndex) =>
+    day.items.forEach((item, itemIndex) => {
+      const found = prescriptionErrors(item)
+      if (Object.keys(found).length > 0) errors[dayIndex] = { ...errors[dayIndex], [itemIndex]: found }
+    }),
+  )
+  return Object.keys(errors).length > 0 ? { items: errors } : {}
 }
 
 /** Cada día necesita una letra que no repita la de un día anterior (sin distinguir mayúsculas). */

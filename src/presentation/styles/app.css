@@ -630,6 +630,10 @@ h3 {
   margin-bottom: var(--space-1);
   font-weight: 600;
 }
+/* El error de un rango va debajo de sus dos campos, a todo el ancho */
+.draft-field .field-error {
+  grid-column: 1 / -1;
+}
 .draft-field__number {
   display: grid;
   gap: var(--space-1);
