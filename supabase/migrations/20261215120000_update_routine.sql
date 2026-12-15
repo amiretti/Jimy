@@ -36,7 +36,8 @@ end $$;
 --   load_label, warmup_sets, warmup_reps, per_side, variants, notes }] }] }.
 -- The payload is the whole routine as the editor shows it: a missing field is stored as null (or its default).
 -- Days and items keep the array order (0-based positions). An id keeps that day or item; a null id adds one.
--- An item may move to another day of the same routine. An exercise's name comes from the catalog; a note's name is its text.
+-- An item may move to another day of the same routine. A note's name is its text. An exercise item keeps its stored name
+-- (the trainer's wording) while its exercise stays the same; a new item, or one whose exercise changed, takes the catalog name.
 -- A non-archived day or item of the routine that is not in the payload is removed. It is archived when it has history:
 -- a day with a session or with an item that has session marks; an item with session marks. Otherwise it is deleted.
 -- The active flag and the number never change here; the date checks of routines reject invalid dates.
@@ -118,10 +119,10 @@ begin
     v_day_id := (v_day.body->>'id')::uuid;
     if v_day_id is null then
       insert into routine_days (routine_id, label, position)
-      values (p_routine_id, trim(v_day.body->>'label'), v_day.position)
+      values (p_routine_id, nullif(trim(v_day.body->>'label'), ''), v_day.position)
       returning id into v_day_id;
     else
-      update routine_days set label = trim(v_day.body->>'label'), position = v_day.position where id = v_day_id;
+      update routine_days set label = nullif(trim(v_day.body->>'label'), ''), position = v_day.position where id = v_day_id;
     end if;
     v_day_ids := v_day_ids || v_day_id;
 
@@ -135,7 +136,11 @@ begin
       select
         coalesce((i.value->>'id')::uuid, gen_random_uuid()), v_day_id, i.ordinality - 1, k.kind,
         (i.value->>'exercise_id')::uuid,
-        case when k.kind = 'note' then nullif(trim(i.value->>'name'), '') else e.name end,
+        case
+          when k.kind = 'note' then nullif(trim(i.value->>'name'), '')
+          when cur.kind = 'exercise' and cur.exercise_id = (i.value->>'exercise_id')::uuid then cur.name
+          else e.name
+        end,
         (i.value->>'superset_group')::int,
         (i.value->>'sets_min')::int, (i.value->>'sets_max')::int,
         (i.value->>'reps_min')::int, (i.value->>'reps_max')::int,
@@ -150,6 +155,7 @@ begin
       from jsonb_array_elements(coalesce(v_day.body->'items', '[]')) with ordinality i
       cross join lateral (select coalesce((i.value->>'kind')::item_kind, 'exercise') as kind) k
       left join exercises e on e.id = (i.value->>'exercise_id')::uuid
+      left join routine_items cur on cur.id = (i.value->>'id')::uuid
       on conflict (id) do update set
         day_id = excluded.day_id, position = excluded.position, kind = excluded.kind,
         exercise_id = excluded.exercise_id, name = excluded.name, superset_group = excluded.superset_group,
@@ -164,6 +170,18 @@ begin
     select v_item_ids || coalesce(array_agg(id), '{}') into v_item_ids from saved;
   end loop;
 
+  -- Removed days and items. Lock them first: inserting a session that points to a day, or a mark that points to an item,
+  -- takes a key-share lock on that row for its foreign key, which conflicts with for update. Once locked, no new history
+  -- can reach them until this transaction ends, so the archive-or-delete decision below cannot go stale: a concurrent
+  -- mark either committed before the lock (and the checks below see it) or waits and then fails on the deleted row.
+  -- The deletes still re-check history, so a removed row with history is never deleted.
+  perform 1 from routine_days rd
+  where rd.routine_id = p_routine_id and rd.archived_at is null and rd.id <> all(v_day_ids)
+  for update;
+  perform 1 from routine_items ri join routine_days rd on rd.id = ri.day_id
+  where rd.routine_id = p_routine_id and ri.archived_at is null and ri.id <> all(v_item_ids)
+  for update of ri;
+
   -- Removed days, after the kept items have moved out of them. A day with history is archived with its items.
   with archived as (
     update routine_days rd set archived_at = now()
@@ -176,7 +194,11 @@ begin
   update routine_items ri set archived_at = now()
   from archived a
   where ri.day_id = a.id and ri.archived_at is null;
-  delete from routine_days where routine_id = p_routine_id and archived_at is null and id <> all(v_day_ids);
+  delete from routine_days rd
+  where rd.routine_id = p_routine_id and rd.archived_at is null and rd.id <> all(v_day_ids)
+    and not exists (select 1 from sessions s where s.routine_day_id = rd.id)
+    and not exists (select 1 from routine_items ri join session_items si on si.routine_item_id = ri.id
+                    where ri.day_id = rd.id);
 
   -- Removed items of the kept days: archived when a session marked them, deleted otherwise.
   update routine_items ri set archived_at = now()
@@ -185,7 +207,8 @@ begin
     and exists (select 1 from session_items si where si.routine_item_id = ri.id);
   delete from routine_items ri
   using routine_days rd
-  where rd.id = ri.day_id and rd.routine_id = p_routine_id and ri.archived_at is null and ri.id <> all(v_item_ids);
+  where rd.id = ri.day_id and rd.routine_id = p_routine_id and ri.archived_at is null and ri.id <> all(v_item_ids)
+    and not exists (select 1 from session_items si where si.routine_item_id = ri.id);
 end $$;
 
 -- Only logged-in users: anon does not edit routines (see create_routine for why anon is revoked explicitly).

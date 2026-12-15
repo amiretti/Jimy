@@ -178,13 +178,21 @@ declare
   d_a uuid; d_b uuid; d_c uuid; d_d uuid; d_e uuid;
   i_a_bench uuid; i_a_squat uuid; i_note uuid; i_b_press uuid; i_c_bench uuid; i_d_squat uuid;
   i_new_press uuid; i_e_squat uuid; other_day uuid; other_item uuid; foreign_item uuid;
-  s_a uuid; s_c uuid; v_number int; snap jsonb; payload jsonb; bad jsonb;
+  s_a uuid; s_c uuid; r_seed uuid; v_number int; snap jsonb; payload jsonb; bad jsonb;
   -- The routine as it is stored (archived rows included), to prove a failed edit changes nothing.
   snapshot_sql constant text := $q$
     select jsonb_build_object(
       'routine', (select to_jsonb(t) from routines t where t.id = $1),
       'days',    (select jsonb_agg(to_jsonb(t) order by t.id) from routine_days t where t.routine_id = $1),
       'items',   (select jsonb_agg(to_jsonb(t) order by t.id)
+                  from routine_items t join routine_days d on d.id = t.day_id where d.routine_id = $1))
+  $q$;
+  -- The same, without positions: what a round trip may not change.
+  content_sql constant text := $q$
+    select jsonb_build_object(
+      'routine', (select to_jsonb(t) from routines t where t.id = $1),
+      'days',    (select jsonb_agg(to_jsonb(t) - 'position' order by t.id) from routine_days t where t.routine_id = $1),
+      'items',   (select jsonb_agg(to_jsonb(t) - 'position' order by t.id)
                   from routine_items t join routine_days d on d.id = t.day_id where d.routine_id = $1))
   $q$;
   -- The payload the editor would send back for the routine as it shows today (no archived rows).
@@ -229,7 +237,7 @@ begin
   select id into i_b_press from routine_items where day_id = d_b;
   select id into i_c_bench from routine_items where day_id = d_c;
   select id into i_d_squat from routine_items where day_id = d_d;
-  update routine_items set superset_group = 1, per_side = true, variants = 3 where id = i_a_squat;
+  update routine_items set name = 'Búlgaras', superset_group = 1, per_side = true, variants = 3 where id = i_a_squat;
   insert into routine_items (day_id, position, kind, name, load_type, notes)
   values (d_a, 2, 'note', 'Elongo', 'none', 'Elongación') returning id into i_note;
   insert into sessions (routine_day_id) values (d_a) returning id into s_a;
@@ -263,8 +271,8 @@ begin
   assert (select array_agg(id order by position) = array[i_a_squat, i_new_press] and array_agg(position order by position) = array[0, 1]
           from routine_items where day_id = d_b and archived_at is null), 'update_routine: los ítems siguen el orden del payload';
   assert (select (day_id, name, sets_min, superset_group, per_side, variants, archived_at) is not distinct from
-                 (d_b, 'Sentadilla búlgara', 5, 1, true, 3, null::timestamptz)
-          from routine_items where id = i_a_squat), 'update_routine: el ítem movido conserva su id, superserie, por lado y variantes; el nombre es del catálogo';
+                 (d_b, 'Búlgaras', 5, 1, true, 3, null::timestamptz)
+          from routine_items where id = i_a_squat), 'update_routine: el ítem movido conserva su id, su nombre del profe, superserie, por lado y variantes';
   assert (select (name, load_type, sets_min) = ('Press militar', 'kg'::load_type, 3) from routine_items where id = i_new_press),
     'update_routine: un ítem nuevo toma nombre y carga del catálogo';
   assert (select (day_id, position, kind, name, load_type, notes, archived_at) is not distinct from
@@ -297,6 +305,13 @@ begin
     'update_routine: reordena los días';
   assert (select array_agg(id order by position) = array[i_new_press, i_a_squat] from routine_items where day_id = d_b and archived_at is null),
     'update_routine: reordena los ítems';
+
+  -- Changing the exercise of a kept item takes the new exercise's catalog name; the id stays.
+  perform update_routine(r, jsonb_set(jsonb_set(payload, '{days,0,items,0,exercise_id}', to_jsonb(press)),
+                                      '{days,0,items,0,name}', '"Ignorado"'));
+  assert (select (exercise_id, name) = (press, 'Press militar') from routine_items where id = i_e_squat),
+    'update_routine: cambiar el ejercicio toma el nombre del catálogo';
+  execute export_sql using r into payload;
 
   -- Every rejected edit leaves the routine exactly as it was.
   execute snapshot_sql using r into snap;
@@ -331,6 +346,11 @@ begin
     raise exception 'update_routine: aceptó el mismo ítem dos veces';
   exception when unique_violation then null;
   end;
+  begin
+    perform update_routine(r, jsonb_set(payload || '{"name": "Cambiado"}', '{days,1,label}', '"  "'));
+    raise exception 'update_routine: aceptó un día sin etiqueta';
+  exception when not_null_violation then null;
+  end;
   execute snapshot_sql using r into bad;
   assert bad = snap, 'update_routine: una edición rechazada no cambia nada';
   assert exists (select 1 from routines where id = r_other and name = 'Hipertrofia'), 'update_routine: la otra rutina sigue igual';
@@ -362,6 +382,20 @@ begin
     'duplicar: no copia los días archivados';
   assert (select count(*) from routine_items i join routine_days d on d.id = i.day_id where d.routine_id = r_copy) = 4,
     'duplicar: no copia los ítems archivados';
+  -- The seed routine (user 1) sent back as the editor exports it: only positions change (1-based to 0-based).
+  -- Its trainer's names differ from the catalog, and notes, supersets, per side and variants must survive.
+  perform set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+  select id into r_seed from routines where name = 'Rutina noviembre 2026';
+  assert (select count(*) from routine_items i join routine_days d on d.id = i.day_id join exercises e on e.id = i.exercise_id
+          where d.routine_id = r_seed and i.name <> e.name) > 0, 'editar: el seed tiene nombres del profe';
+  execute content_sql using r_seed into snap;
+  execute export_sql using r_seed into payload;
+  perform update_routine(r_seed, payload);
+  execute content_sql using r_seed into bad;
+  assert bad = snap, 'update_routine: el seed reenviado solo cambia las posiciones';
+  assert (select array_agg(position order by position) = array[0, 1, 2] from routine_days where routine_id = r_seed),
+    'update_routine: el seed reenviado queda con posiciones desde 0';
+  perform set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
   raise notice 'editar rutina: OK';
 end $$;
 
