@@ -15,7 +15,7 @@ import { RoutinesPage } from './pages/RoutinesPage'
 import { RoutinePage } from './pages/RoutinePage'
 import { NewRoutinePage } from './pages/NewRoutinePage'
 import { InvalidRoutineDraftError } from '@application/use-cases/routine-use-cases'
-import { newRoutineDraft } from '@domain/routine/routine-draft'
+import { draftItemFromExercise, newRoutineDraft } from '@domain/routine/routine-draft'
 
 afterEach(cleanup)
 
@@ -119,7 +119,8 @@ describe('accesibilidad (axe-core)', () => {
   it('nueva rutina, con los errores junto a sus campos', async () => {
     const newRoutine = {
       routines: {
-        newRoutineDraft: async () => ({ ...newRoutineDraft(4, '2026-12-14'), active: true }),
+        // Sin nombre, sin ejercicios y activa sin fecha: el formulario muestra lo que dicen las reglas sobre este borrador.
+        newRoutineDraft: async () => ({ ...newRoutineDraft(4, '2026-12-14'), name: '', active: true, startedOn: '' }),
         createRoutine: async () => {
           throw new InvalidRoutineDraftError({ name: 'required', days: 'needs-exercise', startedOn: 'required' })
         },
@@ -135,6 +136,59 @@ describe('accesibilidad (axe-core)', () => {
     expect(await violations(container)).toEqual([]) // en carga
     fireEvent.click(await screen.findByRole('button', { name: 'Guardar rutina' }))
     await screen.findByText('Elegí la fecha de inicio.')
+    expect(await violations(container)).toEqual([])
+  })
+
+  it('nueva rutina, con errores en la prescripción de un ejercicio', async () => {
+    const bench = { id: 'e1', name: 'Press de banco plano', slug: 'press-de-banco-plano', aliases: [], muscleGroups: [], defaultLoadType: 'kg' as const }
+    const withErrors = {
+      routines: {
+        newRoutineDraft: async () => {
+          const draft = newRoutineDraft(4, '2026-12-14')
+          const item = { ...draftItemFromExercise(bench), sets: { min: 4, max: 3 }, load: { type: 'kg' as const, min: -5 } }
+          return { ...draft, days: draft.days.map((day, i) => (i === 0 ? { ...day, items: [item] } : day)) }
+        },
+        createRoutine: async () => {
+          throw new InvalidRoutineDraftError({ items: { 0: { 0: { sets: 'inverted', load: 'negative' } } } })
+        },
+      },
+    } as unknown as Services
+    const { container } = render(
+      <ServicesProvider services={withErrors}>
+        <MemoryRouter>
+          <NewRoutinePage />
+        </MemoryRouter>
+      </ServicesProvider>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Guardar rutina' }))
+    await screen.findByText('El mínimo no puede ser mayor que el máximo.')
+    expect(await violations(container)).toEqual([])
+  })
+
+  it('nueva rutina, con un ejercicio abierto para editar y resultados del buscador', async () => {
+    const bench = { id: 'e1', name: 'Press de banco plano', slug: 'press-de-banco-plano', aliases: [], muscleGroups: [], defaultLoadType: 'kg' as const }
+    const withExercise = {
+      routines: {
+        newRoutineDraft: async () => {
+          const draft = newRoutineDraft(4, '2026-12-14')
+          return { ...draft, days: draft.days.map((day, i) => (i === 0 ? { ...day, items: [draftItemFromExercise(bench)] } : day)) }
+        },
+        searchExercises: async () => [bench],
+      },
+    } as unknown as Services
+    const { container } = render(
+      <ServicesProvider services={withExercise}>
+        <MemoryRouter>
+          <NewRoutinePage />
+        </MemoryRouter>
+      </ServicesProvider>,
+    )
+    expect(await screen.findByRole('group', { name: 'Prescripción de Press de banco plano' })).toBeDefined()
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar ejercicio para el día A' }), { target: { value: 'press' } })
+    await screen.findByRole('button', { name: 'Agregar Press de banco plano al día A' })
+    expect(await violations(container)).toEqual([])
+    fireEvent.change(screen.getByLabelText('Carga de Press de banco plano'), { target: { value: 'band' } })
+    fireEvent.click(screen.getByRole('radio', { name: 'Tiempo' }))
     expect(await violations(container)).toEqual([])
   })
 })

@@ -65,6 +65,28 @@ h3 {
   margin: 0 auto;
   padding: var(--space-4) var(--space-4) 6rem;
 }
+/* Título de la página con su acción al costado */
+.page__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+/* Link con forma de botón */
+.btn--link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch-target);
+  text-decoration: none;
+}
+/* Lista vacía: el aviso y la acción para empezar */
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+}
 .page__subtitle,
 .status {
   color: var(--color-muted);
@@ -513,6 +535,140 @@ h3 {
 .draft-days__add {
   min-height: var(--touch-target);
   min-width: var(--touch-target);
+}
+.form select {
+  min-height: var(--touch-min);
+  padding: var(--space-2);
+  font: inherit;
+  color: var(--color-text);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius);
+}
+/* Dentro de la tarjeta del día, los campos van sobre el fondo para separarse de ella */
+.draft-day input,
+.draft-day select,
+.draft-day textarea {
+  background: var(--color-bg);
+}
+
+/* Ejercicios de un día: plegados muestran la prescripción; abiertos, sus campos */
+.draft-items {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.draft-item {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+.draft-item__header {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+.draft-item__toggle {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: var(--space-2);
+  min-height: var(--touch-target);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.draft-item__toggle .card__prescription {
+  margin: 0;
+}
+/* Flecha: abajo plegado, arriba abierto; aria-expanded lo dice a lectores de pantalla */
+.draft-item__chevron {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-right: 2px solid var(--color-muted);
+  border-bottom: 2px solid var(--color-muted);
+  transform: rotate(45deg);
+  transition: transform 150ms ease;
+}
+.draft-item__toggle[aria-expanded='true'] .draft-item__chevron {
+  transform: rotate(-135deg);
+}
+.draft-item__remove {
+  min-height: var(--touch-target);
+  min-width: var(--touch-target);
+}
+.draft-item__fields {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0 var(--space-2) var(--space-2);
+  border: 0;
+}
+/* Mínimo y máximo, o series y reps, lado a lado */
+.draft-field {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.draft-field__legend {
+  padding: 0;
+  margin-bottom: var(--space-1);
+  font-weight: 600;
+}
+/* El error de un rango va debajo de sus dos campos, a todo el ancho */
+.draft-field .field-error {
+  grid-column: 1 / -1;
+}
+.draft-field__number {
+  display: grid;
+  gap: var(--space-1);
+}
+.draft-field__number label {
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+}
+.draft-field__number input {
+  width: 100%;
+  min-width: 0;
+}
+/* El radio conserva su tamaño; el área táctil la da la opción */
+.form .segmented input {
+  min-height: 0;
+  padding: 0;
+  accent-color: var(--color-accent);
+}
+
+/* Buscador de ejercicios del catálogo */
+.exercise-search {
+  display: grid;
+  gap: var(--space-1);
+}
+.exercise-search__results {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.exercise-search__add {
+  width: 100%;
+  min-height: var(--touch-target);
+  text-align: left;
 }
 
 /* Métrica */

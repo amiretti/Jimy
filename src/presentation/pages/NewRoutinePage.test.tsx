@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { newRoutineDraft, type RoutineDraft } from '@domain/routine/routine-draft'
-import { createRoutineUseCases } from '@application/use-cases/routine-use-cases'
+import type { Exercise } from '@domain/catalog/exercise'
+import { InvalidRoutineDraftError, createRoutineUseCases } from '@application/use-cases/routine-use-cases'
 import type { RoutineRepository } from '@application/ports/ports'
 import { ServicesProvider, type Services } from '../hooks/services'
 import { NewRoutinePage } from './NewRoutinePage'
@@ -12,7 +13,7 @@ afterEach(cleanup)
 const TODAY = '2026-12-14'
 const never = () => new Promise<never>(() => {})
 
-/** Borrador con un ejercicio en el día A, para poder guardar mientras no exista el buscador (T5). */
+/** Borrador con un ejercicio ya prescripto en el día A, como el que llega al partir de otra rutina. */
 const withExercise = (draft: RoutineDraft): RoutineDraft => ({
   ...draft,
   days: draft.days.map((day, i) =>
@@ -27,13 +28,34 @@ const withExercise = (draft: RoutineDraft): RoutineDraft => ({
   ),
 })
 
+const exercise = (id: string, name: string, defaultLoadType: Exercise['defaultLoadType']): Exercise => ({
+  id,
+  name,
+  slug: id,
+  aliases: [],
+  muscleGroups: [],
+  defaultLoadType,
+})
+const BENCH = exercise('e1', 'Press de banco plano', 'kg')
+const INCLINE = exercise('e2', 'Press inclinado con mancuernas', 'kg')
+const PLANK = exercise('e3', 'Plancha', 'time')
+const CATALOG = [BENCH, INCLINE, PLANK]
+
+/** Búsqueda falsa del catálogo: por nombre, sin distinguir mayúsculas. */
+const searchCatalog = async (query: string) => CATALOG.filter((e) => e.name.toLowerCase().includes(query.toLowerCase()))
+
 interface Options {
   readonly draft?: () => Promise<RoutineDraft>
   readonly create?: (draft: RoutineDraft) => Promise<string>
+  readonly search?: (query: string) => Promise<Exercise[]>
 }
 
 /** Casos de uso reales (validan con el dominio) sobre un repositorio falso. */
-function renderPage({ draft = async () => withExercise(newRoutineDraft(4, TODAY)), create = async () => 'r9' }: Options = {}) {
+function renderPage({
+  draft = async () => withExercise(newRoutineDraft(4, TODAY)),
+  create = async () => 'r9',
+  search = searchCatalog,
+}: Options = {}) {
   const saved: RoutineDraft[] = []
   const repo = {
     nextNumber: async () => 4,
@@ -43,7 +65,7 @@ function renderPage({ draft = async () => withExercise(newRoutineDraft(4, TODAY)
       return create(d)
     },
   } as unknown as RoutineRepository
-  const routines = { ...createRoutineUseCases({ routines: repo, catalog: { search: async () => [] }, today: () => TODAY }), newRoutineDraft: draft }
+  const routines = { ...createRoutineUseCases({ routines: repo, catalog: { search }, today: () => TODAY }), newRoutineDraft: draft }
   render(
     <ServicesProvider services={{ routines } as unknown as Services}>
       <MemoryRouter initialEntries={['/rutinas/nueva']}>
@@ -58,6 +80,21 @@ function renderPage({ draft = async () => withExercise(newRoutineDraft(4, TODAY)
 }
 
 const save = () => fireEvent.click(screen.getByRole('button', { name: 'Guardar rutina' }))
+const blank = async () => newRoutineDraft(4, TODAY)
+const searchIn = (day: string, text: string) =>
+  fireEvent.change(screen.getByRole('searchbox', { name: `Buscar ejercicio para el día ${day}` }), { target: { value: text } })
+/** Busca en el día y agrega el resultado con ese nombre. */
+async function addExercise(day: string, text: string, name: string) {
+  searchIn(day, text)
+  fireEvent.click(await screen.findByRole('button', { name: `Agregar ${name} al día ${day}` }))
+}
+const prescriptionOf = (name: string) => screen.getByRole('group', { name: `Prescripción de ${name}` })
+const type = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
+const savedItems = async (saved: RoutineDraft[], day = 0) => {
+  save()
+  await screen.findByText('Detalle de la rutina')
+  return saved[0]!.days[day]!.items
+}
 const dayLabels = () => screen.getAllByRole('textbox', { name: /^Día \d+$/ }).map((input) => (input as HTMLInputElement).value)
 
 describe('NewRoutinePage', () => {
@@ -217,11 +254,503 @@ describe('NewRoutinePage', () => {
     }
   })
 
+  it('después de un intento fallido, el error se va apenas se corrige, sin volver a guardar', async () => {
+    renderPage()
+    const name = await screen.findByLabelText('Nombre')
+    fireEvent.change(name, { target: { value: ' ' } })
+    save()
+    await screen.findByText('Poné un nombre a la rutina.')
+    fireEvent.change(name, { target: { value: 'Rutina de diciembre' } })
+    expect(screen.queryByText('Poné un nombre a la rutina.')).toBeNull()
+    expect(name.getAttribute('aria-invalid')).toBeNull()
+  })
+
+  it('volver a guardar con el mismo error vuelve a enfocarlo', async () => {
+    renderPage()
+    const name = await screen.findByLabelText('Nombre')
+    fireEvent.change(name, { target: { value: ' ' } })
+    save()
+    await screen.findByText('Poné un nombre a la rutina.')
+    const add = screen.getByRole('button', { name: 'Agregar día' })
+    add.focus()
+    save()
+    await waitFor(() => expect(document.activeElement).toBe(name))
+  })
+
+  it('al quitar un día, los errores de letra de los demás siguen a su día', async () => {
+    renderPage()
+    await screen.findByLabelText('Nombre')
+    const [, second, third] = screen.getAllByRole('textbox', { name: /^Día \d+$/ })
+    fireEvent.change(second!, { target: { value: 'C' } })
+    fireEvent.change(third!, { target: { value: 'C' } })
+    save()
+    await screen.findAllByText('Esa letra ya la usa otro día.')
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar el día A' }))
+    // Quedan C y C: la segunda sigue repetida, ahora en el lugar 2.
+    const [kept, repeated] = screen.getAllByRole('textbox', { name: /^Día \d+$/ })
+    expect(kept!.getAttribute('aria-invalid')).toBeNull()
+    expect(repeated!.getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getByText('Esa letra ya la usa otro día.').id).toBe(repeated!.getAttribute('aria-describedby'))
+  })
+
+  it('al quitar un día, lo que se estaba escribiendo en los otros días se queda en su día', async () => {
+    renderPage({ draft: blank })
+    await screen.findByLabelText('Nombre')
+    searchIn('B', 'press')
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar el día A' }))
+    expect((screen.getByRole('searchbox', { name: 'Buscar ejercicio para el día B' }) as HTMLInputElement).value).toBe('press')
+    expect((screen.getByRole('searchbox', { name: 'Buscar ejercicio para el día C' }) as HTMLInputElement).value).toBe('')
+  })
+
+  it('quitar un día no mueve el foco a un campo con error', async () => {
+    renderPage()
+    const name = await screen.findByLabelText('Nombre')
+    fireEvent.change(name, { target: { value: ' ' } })
+    save()
+    await screen.findByText('Poné un nombre a la rutina.')
+    const add = screen.getByRole('button', { name: 'Agregar día' })
+    add.focus()
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar el día C' }))
+    expect(document.activeElement).toBe(add)
+  })
+
+  it('si el guardado rechaza por una regla que el formulario no ve, avisa que no se pudo guardar', async () => {
+    renderPage({ create: () => Promise.reject(new InvalidRoutineDraftError({ name: 'required' })) })
+    await screen.findByLabelText('Nombre')
+    save()
+    expect((await screen.findByRole('alert')).textContent).toBe('No se pudo guardar. Probá de nuevo.')
+  })
+
   it('si falla al guardar lo avisa en el formulario', async () => {
     renderPage({ create: () => Promise.reject(new Error('sin conexión')) })
     await screen.findByLabelText('Nombre')
     save()
     expect((await screen.findByRole('alert')).textContent).toBe('No se pudo guardar. Probá de nuevo.')
     expect(screen.getByRole('button', { name: 'Guardar rutina' })).toBeDefined()
+  })
+
+  describe('ejercicios del catálogo', () => {
+    it('busca en el catálogo y agrega el ejercicio a ese día con su carga por defecto', async () => {
+      const search = vi.fn(searchCatalog)
+      const saved = renderPage({ draft: blank, search })
+      await screen.findByLabelText('Nombre')
+      searchIn('B', 'press')
+      expect(await screen.findByText('2 ejercicios encontrados.')).toBeDefined()
+      expect(search).toHaveBeenCalledWith('press')
+      fireEvent.click(screen.getByRole('button', { name: 'Agregar Press de banco plano al día B' }))
+      const dayB = screen.getByRole('list', { name: 'Ejercicios del día B' })
+      expect(within(dayB).getByRole('listitem').textContent).toContain('Press de banco plano')
+      expect((screen.getByRole('searchbox', { name: 'Buscar ejercicio para el día B' }) as HTMLInputElement).value).toBe('')
+      expect(screen.queryByRole('button', { name: /^Agregar Press inclinado/ })).toBeNull()
+      expect(await savedItems(saved, 1)).toEqual([{ exerciseId: 'e1', name: 'Press de banco plano', load: { type: 'kg' } }])
+    })
+
+    it('una búsqueda en blanco no consulta el catálogo', async () => {
+      const search = vi.fn(searchCatalog)
+      renderPage({ search })
+      await screen.findByLabelText('Nombre')
+      searchIn('A', '   ')
+      await new Promise((resolve) => setTimeout(resolve, 400))
+      expect(search).not.toHaveBeenCalled()
+      expect(screen.queryByText(/encontr/)).toBeNull()
+    })
+
+    it('sin resultados lo dice', async () => {
+      renderPage()
+      await screen.findByLabelText('Nombre')
+      searchIn('A', ' zzz ')
+      expect(await screen.findByText('No encontramos ejercicios con «zzz».')).toBeDefined()
+    })
+
+    it('si falla la búsqueda lo avisa', async () => {
+      renderPage({ search: () => Promise.reject(new Error('sin conexión')) })
+      await screen.findByLabelText('Nombre')
+      searchIn('A', 'press')
+      expect((await screen.findByRole('alert')).textContent).toBe('No se pudo buscar. Probá de nuevo.')
+    })
+
+    it('guarda series, reps, carga en kilos, aproximación y notas tal como se cargan', async () => {
+      const saved = renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'banco', 'Press de banco plano')
+      type('Series mín de Press de banco plano', '3')
+      type('Series máx de Press de banco plano', '4')
+      type('Reps mín de Press de banco plano', '8')
+      type('Reps máx de Press de banco plano', '12')
+      type('Kilos mín de Press de banco plano', '40')
+      type('Kilos máx de Press de banco plano', '62.5')
+      type('Series de aproximación de Press de banco plano', '1')
+      type('Reps de aproximación de Press de banco plano', '10')
+      type(/^Notas de Press de banco plano/, 'Bajar lento')
+      expect(screen.getByRole('button', { name: /^Press de banco plano/ }).textContent).toContain('1×10 / 3-4×8-12×40-62.5 kg')
+      expect(await savedItems(saved)).toEqual([
+        {
+          exerciseId: 'e1',
+          name: 'Press de banco plano',
+          sets: { min: 3, max: 4 },
+          reps: { min: 8, max: 12 },
+          load: { type: 'kg', min: 40, max: 62.5 },
+          warmup: { sets: 1, reps: 10 },
+          notes: 'Bajar lento',
+        },
+      ])
+    })
+
+    it('un solo valor del rango vale como mínimo y máximo, y un campo vacío queda sin dato', async () => {
+      const saved = renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'banco', 'Press de banco plano')
+      type('Series máx de Press de banco plano', '3')
+      type('Reps mín de Press de banco plano', '10')
+      type('Reps mín de Press de banco plano', '')
+      type('Kilos mín de Press de banco plano', '40')
+      type('Kilos mín de Press de banco plano', '')
+      type('Series de aproximación de Press de banco plano', '1')
+      type('Series de aproximación de Press de banco plano', '')
+      type(/^Notas de Press de banco plano/, 'x')
+      type(/^Notas de Press de banco plano/, '')
+      const [item] = await savedItems(saved)
+      expect(item).toEqual({ exerciseId: 'e1', name: 'Press de banco plano', sets: { min: 3, max: 3 }, load: { type: 'kg' } })
+      expect(Object.values(item!.load).some((v) => typeof v === 'number')).toBe(false)
+    })
+
+    it('elegir tiempo borra las reps', async () => {
+      const saved = renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'banco', 'Press de banco plano')
+      type('Reps mín de Press de banco plano', '10')
+      fireEvent.click(within(prescriptionOf('Press de banco plano')).getByRole('radio', { name: 'Tiempo' }))
+      expect(screen.queryByLabelText('Reps mín de Press de banco plano')).toBeNull()
+      type('Segundos mín de Press de banco plano', '30')
+      type('Segundos máx de Press de banco plano', '45')
+      const [item] = await savedItems(saved)
+      expect(item).toEqual({ exerciseId: 'e1', name: 'Press de banco plano', durationS: { min: 30, max: 45 }, load: { type: 'kg' } })
+    })
+
+    it('elegir reps borra el tiempo', async () => {
+      const saved = renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'plancha', 'Plancha')
+      fireEvent.click(within(prescriptionOf('Plancha')).getByRole('radio', { name: 'Tiempo' }))
+      type('Segundos mín de Plancha', '30')
+      fireEvent.click(within(prescriptionOf('Plancha')).getByRole('radio', { name: 'Reps' }))
+      expect((screen.getByLabelText('Reps mín de Plancha') as HTMLInputElement).value).toBe('')
+      type('Reps mín de Plancha', '12')
+      const [item] = await savedItems(saved)
+      expect(item).toEqual({ exerciseId: 'e3', name: 'Plancha', reps: { min: 12, max: 12 }, load: { type: 'time' } })
+    })
+
+    it('la carga con banda guarda su color y cambiar el tipo descarta los kilos', async () => {
+      const saved = renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'banco', 'Press de banco plano')
+      type('Kilos mín de Press de banco plano', '40')
+      type('Carga de Press de banco plano', 'band')
+      expect(screen.queryByLabelText('Kilos mín de Press de banco plano')).toBeNull()
+      type('Color de la banda de Press de banco plano', 'violeta')
+      const [item] = await savedItems(saved)
+      expect(item).toEqual({ exerciseId: 'e1', name: 'Press de banco plano', load: { type: 'band', label: 'violeta' } })
+    })
+
+    it('se puede elegir cualquier tipo de carga', async () => {
+      renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'banco', 'Press de banco plano')
+      const options = within(screen.getByLabelText('Carga de Press de banco plano')).getAllByRole('option')
+      expect(options.map((o) => [(o as HTMLOptionElement).value, o.textContent])).toEqual([
+        ['kg', 'Kilos'],
+        ['band', 'Banda'],
+        ['bodyweight', 'Peso corporal'],
+        ['time', 'Tiempo'],
+        ['none', 'Sin carga'],
+      ])
+    })
+
+    it('un ejercicio que trae reps y segundos (copiado de otra rutina) muestra los dos, sin esconder ninguno', async () => {
+      const both = async () => {
+        const draft = withExercise(newRoutineDraft(4, TODAY))
+        const [day, ...rest] = draft.days
+        const [item] = day!.items
+        return { ...draft, days: [{ ...day!, items: [{ ...item!, durationS: { min: 30, max: 30 } }] }, ...rest] }
+      }
+      renderPage({ draft: both })
+      fireEvent.click(await screen.findByRole('button', { name: /^Press de banco plano/ }))
+      expect((screen.getByLabelText('Reps mín de Press de banco plano') as HTMLInputElement).value).toBe('8')
+      expect((screen.getByLabelText('Segundos mín de Press de banco plano') as HTMLInputElement).value).toBe('30')
+      // Borrar uno no lo hace desaparecer mientras se escribe; elegir cómo se mide deja uno solo.
+      fireEvent.change(screen.getByLabelText('Reps mín de Press de banco plano'), { target: { value: '' } })
+      fireEvent.change(screen.getByLabelText('Reps máx de Press de banco plano'), { target: { value: '' } })
+      expect(screen.getByLabelText('Reps mín de Press de banco plano')).toBeTruthy()
+      fireEvent.click(screen.getByRole('radio', { name: 'Reps' }))
+      expect(screen.getByLabelText('Reps mín de Press de banco plano')).toBeTruthy()
+      expect(screen.queryByLabelText('Segundos mín de Press de banco plano')).toBeNull()
+    })
+
+    it('con reps y segundos a la vez, elegir cómo se mide se queda con ese valor y descarta el otro', async () => {
+      const both = async () => {
+        const draft = withExercise(newRoutineDraft(4, TODAY))
+        const [day, ...rest] = draft.days
+        const [item] = day!.items
+        return { ...draft, days: [{ ...day!, items: [{ ...item!, durationS: { min: 30, max: 30 } }] }, ...rest] }
+      }
+      const saved = renderPage({ draft: both })
+      fireEvent.click(await screen.findByRole('button', { name: /^Press de banco plano/ }))
+      // Mientras están las dos, ninguna opción aparece elegida.
+      expect((screen.getByRole('radio', { name: 'Reps' }) as HTMLInputElement).checked).toBe(false)
+      expect((screen.getByRole('radio', { name: 'Tiempo' }) as HTMLInputElement).checked).toBe(false)
+      fireEvent.click(screen.getByRole('radio', { name: 'Tiempo' }))
+      expect(screen.queryByLabelText('Reps mín de Press de banco plano')).toBeNull()
+      expect((screen.getByLabelText('Segundos mín de Press de banco plano') as HTMLInputElement).value).toBe('30')
+      const [savedItem] = await savedItems(saved)
+      expect(savedItem).toMatchObject({ durationS: { min: 30, max: 30 } })
+      expect(savedItem?.reps).toBeUndefined()
+    })
+
+    it('un ejercicio ya prescripto aparece cerrado y se abre para editarlo', async () => {
+      renderPage()
+      const toggle = await screen.findByRole('button', { name: /^Press de banco plano/ })
+      expect(toggle.getAttribute('aria-expanded')).toBe('false')
+      expect(screen.queryByLabelText('Series mín de Press de banco plano')).toBeNull()
+      fireEvent.click(toggle)
+      expect(toggle.getAttribute('aria-expanded')).toBe('true')
+      expect((screen.getByLabelText('Series mín de Press de banco plano') as HTMLInputElement).value).toBe('3')
+    })
+
+    it('se puede quitar un ejercicio del día', async () => {
+      const saved = renderPage()
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'plancha', 'Plancha')
+      fireEvent.click(screen.getByRole('button', { name: 'Quitar Press de banco plano del día A' }))
+      const dayA = screen.getByRole('list', { name: 'Ejercicios del día A' })
+      expect(within(dayA).getAllByRole('listitem').map((li) => li.textContent)).toEqual([expect.stringContaining('Plancha')])
+      expect((await savedItems(saved)).map((item) => item.name)).toEqual(['Plancha'])
+    })
+
+    it('al quitar un ejercicio, el que ocupa su lugar muestra sus propios datos', async () => {
+      renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      const seriesMin = () => screen.getAllByLabelText('Series mín de Press de banco plano') as HTMLInputElement[]
+      await addExercise('A', 'banco', 'Press de banco plano')
+      fireEvent.change(seriesMin()[0]!, { target: { value: '5' } })
+      await addExercise('A', 'banco', 'Press de banco plano')
+      fireEvent.change(seriesMin()[1]!, { target: { value: '2' } })
+      fireEvent.click(screen.getAllByRole('button', { name: 'Quitar Press de banco plano del día A' })[0]!)
+      expect(seriesMin().map((input) => input.value)).toEqual(['2'])
+    })
+
+    it('un rango con el mínimo mayor que el máximo muestra el error junto a ese rango, lo enfoca y no guarda', async () => {
+      const saved = renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'banco', 'Press de banco plano')
+      type('Series mín de Press de banco plano', '12')
+      type('Series máx de Press de banco plano', '8')
+      save()
+      const message = await screen.findByText('El mínimo no puede ser mayor que el máximo.')
+      const series = within(prescriptionOf('Press de banco plano')).getByRole('group', { name: 'Series' })
+      expect(series.contains(message)).toBe(true)
+      const min = screen.getByLabelText('Series mín de Press de banco plano')
+      expect(min.getAttribute('aria-invalid')).toBe('true')
+      expect(min.getAttribute('aria-describedby')).toBe(message.id)
+      expect(document.activeElement).toBe(min)
+      expect(saved).toEqual([])
+    })
+
+    it('una carga negativa muestra "No puede ser negativo." junto a los kilos y no guarda', async () => {
+      const saved = renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'banco', 'Press de banco plano')
+      type('Kilos mín de Press de banco plano', '-5')
+      save()
+      const message = await screen.findByText('No puede ser negativo.')
+      const kilos = within(prescriptionOf('Press de banco plano')).getByRole('group', { name: 'Kilos' })
+      expect(kilos.contains(message)).toBe(true)
+      const min = screen.getByLabelText('Kilos mín de Press de banco plano')
+      expect(min.getAttribute('aria-invalid')).toBe('true')
+      expect(min.getAttribute('aria-describedby')).toBe(message.id)
+      expect(saved).toEqual([])
+    })
+
+    it('series con decimales muestran "Tiene que ser un número entero." junto a las series y no guarda', async () => {
+      const saved = renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'banco', 'Press de banco plano')
+      type('Series mín de Press de banco plano', '4.5')
+      save()
+      const message = await screen.findByText('Tiene que ser un número entero.')
+      const series = within(prescriptionOf('Press de banco plano')).getByRole('group', { name: 'Series' })
+      expect(series.contains(message)).toBe(true)
+      const min = screen.getByLabelText('Series mín de Press de banco plano')
+      expect(min.getAttribute('aria-invalid')).toBe('true')
+      expect(min.getAttribute('aria-describedby')).toBe(message.id)
+      expect(document.activeElement).toBe(min)
+      expect(saved).toEqual([])
+    })
+
+    it('una aproximación con series y sin reps muestra el error junto a la aproximación y no guarda', async () => {
+      const saved = renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'banco', 'Press de banco plano')
+      type('Series de aproximación de Press de banco plano', '1')
+      save()
+      const message = await screen.findByText('Completá las series y las reps de la aproximación.')
+      const warmup = within(prescriptionOf('Press de banco plano')).getByRole('group', { name: /^Aproximación/ })
+      expect(warmup.contains(message)).toBe(true)
+      for (const label of ['Series de aproximación de Press de banco plano', 'Reps de aproximación de Press de banco plano']) {
+        const input = screen.getByLabelText(label)
+        expect(input.getAttribute('aria-invalid')).toBe('true')
+        expect(input.getAttribute('aria-describedby')).toBe(message.id)
+      }
+      expect(saved).toEqual([])
+    })
+
+    it('un rango de segundos invertido se marca junto a sus campos y no se guarda', async () => {
+      const saved = renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'banco', 'Press de banco plano')
+      fireEvent.click(within(prescriptionOf('Press de banco plano')).getByRole('radio', { name: 'Tiempo' }))
+      type('Segundos mín de Press de banco plano', '45')
+      type('Segundos máx de Press de banco plano', '30')
+      save()
+      const message = await screen.findByText('El mínimo no puede ser mayor que el máximo.')
+      const min = screen.getByLabelText('Segundos mín de Press de banco plano')
+      expect(min.getAttribute('aria-invalid')).toBe('true')
+      expect(min.getAttribute('aria-describedby')).toBe(message.id)
+      expect(document.activeElement).toBe(min)
+      expect(saved).toEqual([])
+    })
+
+    it('si la carga no es en kilos, su error va junto al tipo de carga', async () => {
+      const saved = renderPage({
+        draft: async () => {
+          const draft = withExercise(newRoutineDraft(4, TODAY))
+          const [day, ...rest] = draft.days
+          const [item] = day!.items
+          return { ...draft, days: [{ ...day!, items: [{ ...item!, load: { type: 'time', min: 40, max: 30 } }] }, ...rest] }
+        },
+      })
+      await screen.findByRole('button', { name: /^Press de banco plano/ })
+      save()
+      const message = await screen.findByText('El mínimo no puede ser mayor que el máximo.')
+      const select = screen.getByLabelText('Carga de Press de banco plano')
+      expect(select.getAttribute('aria-invalid')).toBe('true')
+      expect(select.getAttribute('aria-describedby')).toBe(message.id)
+      expect(document.activeElement).toBe(select)
+      expect(saved).toEqual([])
+    })
+
+    it('al cambiar el tipo de carga, el error de los kilos no pasa al nuevo tipo', async () => {
+      renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'banco', 'Press de banco plano')
+      type('Kilos mín de Press de banco plano', '-5')
+      save()
+      await screen.findByText('No puede ser negativo.')
+      const select = screen.getByLabelText('Carga de Press de banco plano')
+      fireEvent.change(select, { target: { value: 'band' } })
+      expect(screen.queryByText('No puede ser negativo.')).toBeNull()
+      expect(select.getAttribute('aria-invalid')).toBeNull()
+      // Volver a kilos no trae de vuelta el error: la carga empezó de cero.
+      fireEvent.change(select, { target: { value: 'kg' } })
+      expect(screen.queryByText('No puede ser negativo.')).toBeNull()
+    })
+
+    it('al cambiar cómo se mide, el error de las reps no queda en los campos vacíos', async () => {
+      renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'banco', 'Press de banco plano')
+      type('Reps mín de Press de banco plano', '12')
+      type('Reps máx de Press de banco plano', '8')
+      save()
+      await screen.findByText('El mínimo no puede ser mayor que el máximo.')
+      const fields = within(prescriptionOf('Press de banco plano'))
+      fireEvent.click(fields.getByRole('radio', { name: 'Tiempo' }))
+      fireEvent.click(fields.getByRole('radio', { name: 'Reps' }))
+      expect(screen.queryByText('El mínimo no puede ser mayor que el máximo.')).toBeNull()
+      expect(screen.getByLabelText('Reps mín de Press de banco plano').getAttribute('aria-invalid')).toBeNull()
+    })
+
+    it('después de corregir los valores, la rutina se guarda', async () => {
+      const saved = renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'banco', 'Press de banco plano')
+      type('Series mín de Press de banco plano', '12')
+      type('Series máx de Press de banco plano', '8')
+      type('Kilos mín de Press de banco plano', '-5')
+      save()
+      await screen.findByText('El mínimo no puede ser mayor que el máximo.')
+      type('Series máx de Press de banco plano', '15')
+      type('Kilos mín de Press de banco plano', '40')
+      const [item] = await savedItems(saved)
+      expect(item).toMatchObject({ sets: { min: 12, max: 15 }, load: { type: 'kg', min: 40 } })
+    })
+
+    it('un ejercicio cerrado con un error se abre para mostrarlo', async () => {
+      renderPage({
+        draft: async () => {
+          const draft = withExercise(newRoutineDraft(4, TODAY))
+          return { ...draft, days: draft.days.map((day, i) => (i === 0 ? { ...day, items: [{ ...day.items[0]!, sets: { min: 4, max: 3 } }] } : day)) }
+        },
+      })
+      const toggle = await screen.findByRole('button', { name: /^Press de banco plano/ })
+      expect(toggle.getAttribute('aria-expanded')).toBe('false')
+      save()
+      await screen.findByText('El mínimo no puede ser mayor que el máximo.')
+      expect(toggle.getAttribute('aria-expanded')).toBe('true')
+      expect(document.activeElement).toBe(screen.getByLabelText('Series mín de Press de banco plano'))
+    })
+
+    it('al quitar un ejercicio, su error no pasa al que ocupa su lugar', async () => {
+      renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'banco', 'Press de banco plano')
+      await addExercise('A', 'plancha', 'Plancha')
+      type('Series mín de Press de banco plano', '-1')
+      save()
+      await screen.findByText('No puede ser negativo.')
+      fireEvent.click(screen.getByRole('button', { name: 'Quitar Press de banco plano del día A' }))
+      expect(screen.queryByText('No puede ser negativo.')).toBeNull()
+      expect(screen.getByLabelText('Series mín de Plancha').getAttribute('aria-invalid')).toBeNull()
+    })
+
+    it('al quitar un ejercicio, el de abajo con error lo sigue mostrando aunque estuviera cerrado', async () => {
+      renderPage({
+        draft: async () => {
+          const draft = withExercise(newRoutineDraft(4, TODAY))
+          const [day, ...rest] = draft.days
+          const [first] = day!.items
+          const second = { ...first!, exerciseId: 'e2', name: 'Press inclinado con mancuernas', sets: { min: 4, max: 3 } }
+          return { ...draft, days: [{ ...day!, items: [first!, second] }, ...rest] }
+        },
+      })
+      await screen.findByRole('button', { name: /^Press inclinado con mancuernas/ })
+      save()
+      await screen.findByText('El mínimo no puede ser mayor que el máximo.')
+      fireEvent.click(screen.getByRole('button', { name: 'Quitar Press de banco plano del día A' }))
+      expect(screen.getByText('El mínimo no puede ser mayor que el máximo.')).toBeTruthy()
+      expect(screen.getByLabelText('Series mín de Press inclinado con mancuernas').getAttribute('aria-invalid')).toBe('true')
+    })
+
+    it('al quitar un día, el error de un ejercicio queda en el suyo', async () => {
+      renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'banco', 'Press de banco plano')
+      await addExercise('B', 'plancha', 'Plancha')
+      type('Series mín de Plancha', '-1')
+      save()
+      await screen.findByText('No puede ser negativo.')
+      fireEvent.click(screen.getByRole('button', { name: 'Quitar el día A' }))
+      const min = screen.getByLabelText('Series mín de Plancha')
+      expect(min.getAttribute('aria-invalid')).toBe('true')
+      expect(min.getAttribute('aria-describedby')).toBe(screen.getByText('No puede ser negativo.').id)
+    })
+
+    it('con un ejercicio buscado, la rutina se guarda y abre su detalle', async () => {
+      const saved = renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('C', 'plancha', 'Plancha')
+      save()
+      expect(await screen.findByText('Detalle de la rutina')).toBeDefined()
+      expect(saved[0]!.days.map((day) => day.items.length)).toEqual([0, 0, 1])
+    })
   })
 })

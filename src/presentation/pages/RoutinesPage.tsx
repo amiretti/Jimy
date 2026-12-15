@@ -4,14 +4,27 @@ import { useAsync } from '../hooks/use-async'
 import { RoutineMeta, RoutineStatusBadge } from '../components/RoutineInfo'
 import { CardSkeleton, Loading } from '../components/Skeleton'
 
-/** Mis rutinas: la activa primero y distinguida con texto, no solo con color. */
+const NEW_ROUTINE = '/rutinas/nueva'
+
+/**
+ * Mis rutinas: la activa primero y distinguida con texto, no solo con color.
+ * "Nueva rutina" va arriba; sin rutinas es la acción principal y queda junto al aviso.
+ */
 export function RoutinesPage() {
   const { routines } = useServices()
   const state = useAsync(routines.listRoutines)
+  const empty = state.status === 'ready' && state.value.length === 0
 
   return (
     <main className="page">
-      <h1>Mis rutinas</h1>
+      <div className="page__header">
+        <h1>Mis rutinas</h1>
+        {state.status !== 'loading' && !empty && (
+          <Link to={NEW_ROUTINE} className="btn btn--secondary btn--link">
+            Nueva rutina
+          </Link>
+        )}
+      </div>
       {state.status === 'loading' && (
         <Loading label="Cargando rutinas…">
           <div className="items">
@@ -25,7 +38,14 @@ export function RoutinesPage() {
           No se pudieron cargar las rutinas.
         </p>
       )}
-      {state.status === 'ready' && state.value.length === 0 && <p className="status">Todavía no tenés rutinas.</p>}
+      {empty && (
+        <div className="empty">
+          <p className="status">Todavía no tenés rutinas.</p>
+          <Link to={NEW_ROUTINE} className="btn btn--primary btn--link">
+            Nueva rutina
+          </Link>
+        </div>
+      )}
       {state.status === 'ready' && state.value.length > 0 && (
         <ul className="items">
           {state.value.map((routine) => (
