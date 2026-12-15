@@ -18,6 +18,7 @@ grant execute on all functions in schema auth to authenticated;
 \ir ../migrations/20261213210143_keepalive.sql
 \ir ../migrations/20261213211500_routine_model.sql
 \ir ../migrations/20261214140000_create_routine.sql
+\ir ../migrations/20261215120000_update_routine.sql
 
 grant execute on all functions in schema public to authenticated;
 -- En Supabase, authenticated ya tiene acceso a extensions.
@@ -170,6 +171,200 @@ begin
   raise notice 'crear rutina: OK';
 end $$;
 
+-- Editar una rutina (#6): en el lugar, con los mismos ids, sin borrar el historial.
+do $$
+declare
+  bench uuid; squat uuid; press uuid; r uuid; r_other uuid; r_deleted uuid; r_copy uuid;
+  d_a uuid; d_b uuid; d_c uuid; d_d uuid; d_e uuid;
+  i_a_bench uuid; i_a_squat uuid; i_note uuid; i_b_press uuid; i_c_bench uuid; i_d_squat uuid;
+  i_new_press uuid; i_e_squat uuid; other_day uuid; other_item uuid; foreign_item uuid;
+  s_a uuid; s_c uuid; v_number int; snap jsonb; payload jsonb; bad jsonb;
+  -- The routine as it is stored (archived rows included), to prove a failed edit changes nothing.
+  snapshot_sql constant text := $q$
+    select jsonb_build_object(
+      'routine', (select to_jsonb(t) from routines t where t.id = $1),
+      'days',    (select jsonb_agg(to_jsonb(t) order by t.id) from routine_days t where t.routine_id = $1),
+      'items',   (select jsonb_agg(to_jsonb(t) order by t.id)
+                  from routine_items t join routine_days d on d.id = t.day_id where d.routine_id = $1))
+  $q$;
+  -- The payload the editor would send back for the routine as it shows today (no archived rows).
+  export_sql constant text := $q$
+    select jsonb_build_object(
+      'name', r.name, 'trainer', r.trainer, 'goal', r.goal, 'notes', r.notes,
+      'started_on', r.started_on, 'ended_on', r.ended_on,
+      'days', (select jsonb_agg(jsonb_build_object('id', d.id, 'label', d.label, 'items',
+                 coalesce((select jsonb_agg(to_jsonb(i) - 'day_id' - 'position' - 'archived_at' order by i.position)
+                           from routine_items i where i.day_id = d.id and i.archived_at is null), '[]'))
+               order by d.position)
+               from routine_days d where d.routine_id = r.id and d.archived_at is null))
+    from routines r where r.id = $1
+  $q$;
+begin
+  select id into bench from exercises where slug = 'press-de-banco-plano';
+  select id into squat from exercises where slug = 'sentadilla-bulgara';
+  select id into press from exercises where slug = 'press-militar';
+  select id into r_other from routines where name = 'Hipertrofia';
+  select id into r_deleted from routines where deleted_at is not null;
+  select i.id, d.id into other_item, other_day from routine_items i join routine_days d on d.id = i.day_id where d.routine_id = r_other;
+  perform set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+  select id into foreign_item from routine_items limit 1;
+  perform set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+  assert foreign_item is not null and other_item is not null, 'editar: faltan datos de otra rutina y de otro usuario';
+
+  -- A: banco (con marca), búlgaras (superserie) y una nota; B: press; C: banco (día con sesión); D: búlgaras (sin historial).
+  r := create_routine(jsonb_build_object('name', 'Edición', 'days', jsonb_build_array(
+    jsonb_build_object('label', 'A', 'items', jsonb_build_array(
+      jsonb_build_object('exercise_id', bench), jsonb_build_object('exercise_id', squat))),
+    jsonb_build_object('label', 'B', 'items', jsonb_build_array(jsonb_build_object('exercise_id', press))),
+    jsonb_build_object('label', 'C', 'items', jsonb_build_array(jsonb_build_object('exercise_id', bench))),
+    jsonb_build_object('label', 'D', 'items', jsonb_build_array(jsonb_build_object('exercise_id', squat))))),
+    true, '2026-12-21');
+  select number into v_number from routines where id = r;
+  select id into d_a from routine_days where routine_id = r and label = 'A';
+  select id into d_b from routine_days where routine_id = r and label = 'B';
+  select id into d_c from routine_days where routine_id = r and label = 'C';
+  select id into d_d from routine_days where routine_id = r and label = 'D';
+  select id into i_a_bench from routine_items where day_id = d_a and exercise_id = bench;
+  select id into i_a_squat from routine_items where day_id = d_a and exercise_id = squat;
+  select id into i_b_press from routine_items where day_id = d_b;
+  select id into i_c_bench from routine_items where day_id = d_c;
+  select id into i_d_squat from routine_items where day_id = d_d;
+  update routine_items set superset_group = 1, per_side = true, variants = 3 where id = i_a_squat;
+  insert into routine_items (day_id, position, kind, name, load_type, notes)
+  values (d_a, 2, 'note', 'Elongo', 'none', 'Elongación') returning id into i_note;
+  insert into sessions (routine_day_id) values (d_a) returning id into s_a;
+  insert into session_items (session_id, routine_item_id, status) values (s_a, i_a_bench, 'done');
+  insert into sessions (routine_day_id) values (d_c) returning id into s_c;
+
+  -- Days B, A and a new E; búlgaras moves from A to B; press and banco A are removed; C and D are removed.
+  perform update_routine(r, jsonb_build_object(
+    'name', ' Edición 2 ', 'trainer', ' Profe Leo ', 'goal', '  ', 'notes', 'Nuevas',
+    'started_on', '2026-12-22', 'ended_on', null,
+    'days', jsonb_build_array(
+      jsonb_build_object('id', d_b, 'label', ' B ', 'items', jsonb_build_array(
+        jsonb_build_object('id', i_a_squat, 'kind', 'exercise', 'exercise_id', squat, 'name', 'Ignorado',
+                           'superset_group', 1, 'per_side', true, 'variants', 3, 'sets_min', 5, 'load_type', 'kg'),
+        jsonb_build_object('exercise_id', press, 'sets_min', 3))),
+      jsonb_build_object('id', d_a, 'label', 'A', 'items', jsonb_build_array(
+        jsonb_build_object('id', i_note, 'kind', 'note', 'name', ' Elongo ', 'load_type', 'none', 'notes', 'Elongación'))),
+      jsonb_build_object('id', null, 'label', 'E', 'items', jsonb_build_array(
+        jsonb_build_object('kind', 'exercise', 'exercise_id', squat))))));
+
+  assert (select (name, trainer, goal, notes, started_on, ended_on, active, number) is not distinct from
+                 ('Edición 2', 'Profe Leo', null::text, 'Nuevas', date '2026-12-22', null::date, true, v_number)
+          from routines where id = r), 'update_routine: campos limpios, fechas nuevas, sigue activa y con su número';
+  select id into d_e from routine_days where routine_id = r and label = 'E';
+  assert (select array_agg(id order by position) = array[d_b, d_a, d_e] and array_agg(position order by position) = array[0, 1, 2]
+          from routine_days where routine_id = r and archived_at is null), 'update_routine: días en el orden del payload y con sus ids';
+  assert (select label from routine_days where id = d_b) = 'B', 'update_routine: la etiqueta se guarda sin espacios';
+  select id into i_new_press from routine_items where day_id = d_b and exercise_id = press;
+  select id into i_e_squat from routine_items where day_id = d_e;
+  assert i_new_press is not null and i_e_squat is not null, 'update_routine: agrega ítems a un día existente y a uno nuevo';
+  assert (select array_agg(id order by position) = array[i_a_squat, i_new_press] and array_agg(position order by position) = array[0, 1]
+          from routine_items where day_id = d_b and archived_at is null), 'update_routine: los ítems siguen el orden del payload';
+  assert (select (day_id, name, sets_min, superset_group, per_side, variants, archived_at) is not distinct from
+                 (d_b, 'Sentadilla búlgara', 5, 1, true, 3, null::timestamptz)
+          from routine_items where id = i_a_squat), 'update_routine: el ítem movido conserva su id, superserie, por lado y variantes; el nombre es del catálogo';
+  assert (select (name, load_type, sets_min) = ('Press militar', 'kg'::load_type, 3) from routine_items where id = i_new_press),
+    'update_routine: un ítem nuevo toma nombre y carga del catálogo';
+  assert (select (day_id, position, kind, name, load_type, notes, archived_at) is not distinct from
+                 (d_a, 0, 'note'::item_kind, 'Elongo', 'none'::load_type, 'Elongación', null::timestamptz)
+          from routine_items where id = i_note), 'update_routine: la nota sigue siendo una nota';
+  assert not exists (select 1 from routine_items where id = i_b_press), 'update_routine: un ítem sin historial se borra';
+  assert (select (day_id, archived_at is not null) = (d_a, true) from routine_items where id = i_a_bench),
+    'update_routine: un ítem con historial se archiva';
+  assert (select status from session_items where session_id = s_a and routine_item_id = i_a_bench) = 'done',
+    'update_routine: la marca de la sesión pasada sigue';
+  assert (select archived_at is not null from routine_days where id = d_c)
+     and (select archived_at is not null from routine_items where id = i_c_bench), 'update_routine: un día con sesión se archiva con sus ítems';
+  assert (select routine_day_id from sessions where id = s_c) = d_c, 'update_routine: la sesión sigue apuntando al día archivado';
+  assert not exists (select 1 from routine_days where id = d_d) and not exists (select 1 from routine_items where id = i_d_squat),
+    'update_routine: un día sin historial se borra con sus ítems';
+
+  -- Sending back what the editor shows changes nothing: notes, superset, per side and variants survive.
+  execute snapshot_sql using r into snap;
+  execute export_sql using r into payload;
+  perform update_routine(r, payload);
+  execute snapshot_sql using r into bad;
+  assert bad = snap, 'update_routine: reenviar la rutina sin cambios no cambia nada';
+
+  -- Reorder: E, B, A, and within B the press goes first.
+  payload := jsonb_set(payload, '{days}', jsonb_build_array(payload->'days'->2,
+    jsonb_set(payload->'days'->0, '{items}', jsonb_build_array(payload->'days'->0->'items'->1, payload->'days'->0->'items'->0)),
+    payload->'days'->1));
+  perform update_routine(r, payload);
+  assert (select array_agg(id order by position) = array[d_e, d_b, d_a] from routine_days where routine_id = r and archived_at is null),
+    'update_routine: reordena los días';
+  assert (select array_agg(id order by position) = array[i_new_press, i_a_squat] from routine_items where day_id = d_b and archived_at is null),
+    'update_routine: reordena los ítems';
+
+  -- Every rejected edit leaves the routine exactly as it was.
+  execute snapshot_sql using r into snap;
+  foreach bad in array array[
+    payload || '{"ended_on": "2026-12-30"}',
+    payload || '{"started_on": null}',
+    payload || '{"name": "  "}',
+    payload || jsonb_build_object('name', 'Cambiado', 'days', jsonb_build_array(jsonb_build_object('label', 'A', 'items',
+      jsonb_build_array(jsonb_build_object('kind', 'note', 'name', 'Solo una nota')))))
+  ] loop
+    begin
+      perform update_routine(r, bad);
+      raise exception 'update_routine: aceptó %', bad;
+    exception when check_violation then null;
+    end;
+  end loop;
+  foreach bad in array array[
+    jsonb_set(payload || '{"name": "Cambiado"}', '{days,0,id}', to_jsonb(other_day)),
+    jsonb_set(payload || '{"name": "Cambiado"}', '{days,0,items,0,id}', to_jsonb(other_item)),
+    jsonb_set(payload || '{"name": "Cambiado"}', '{days,0,items,0,id}', to_jsonb(foreign_item)),
+    jsonb_set(payload || '{"name": "Cambiado"}', '{days,0,items,0,id}', to_jsonb(i_a_bench)),
+    jsonb_set(payload || '{"name": "Cambiado"}', '{days,0,id}', to_jsonb(d_c))
+  ] loop
+    begin
+      perform update_routine(r, bad);
+      raise exception 'update_routine: aceptó un id ajeno o archivado: %', bad;
+    exception when foreign_key_violation then null;
+    end;
+  end loop;
+  begin
+    perform update_routine(r, jsonb_set(payload || '{"name": "Cambiado"}', '{days,1,items,1,id}', to_jsonb(i_new_press)));
+    raise exception 'update_routine: aceptó el mismo ítem dos veces';
+  exception when unique_violation then null;
+  end;
+  execute snapshot_sql using r into bad;
+  assert bad = snap, 'update_routine: una edición rechazada no cambia nada';
+  assert exists (select 1 from routines where id = r_other and name = 'Hipertrofia'), 'update_routine: la otra rutina sigue igual';
+
+  -- A finished routine: its end date cannot come before its start date.
+  execute snapshot_sql using r_other into snap;
+  execute export_sql using r_other into payload;
+  assert (payload->>'ended_on') is not null and not (select active from routines where id = r_other), 'editar: la otra rutina terminó';
+  begin
+    perform update_routine(r_other, payload || jsonb_build_object('ended_on', (payload->>'started_on')::date - 1));
+    raise exception 'update_routine: aceptó un fin anterior al inicio';
+  exception when check_violation then null;
+  end;
+  execute snapshot_sql using r_other into bad;
+  assert bad = snap, 'update_routine: un fin anterior al inicio no cambia nada';
+  perform update_routine(r_other, payload || jsonb_build_object('ended_on', (payload->>'started_on')::date));
+  assert (select ended_on = started_on from routines where id = r_other), 'update_routine: el fin puede ser igual al inicio';
+
+  foreach r_copy in array array[r_deleted, gen_random_uuid()] loop
+    begin
+      perform update_routine(r_copy, payload);
+      raise exception 'update_routine: editó una rutina eliminada o inexistente';
+    exception when no_data_found then null;
+    end;
+  end loop;
+
+  r_copy := duplicate_routine(r, 'Copia');
+  assert (select array_agg(label order by position) = array['E', 'B', 'A'] from routine_days where routine_id = r_copy),
+    'duplicar: no copia los días archivados';
+  assert (select count(*) from routine_items i join routine_days d on d.id = i.day_id where d.routine_id = r_copy) = 4,
+    'duplicar: no copia los ítems archivados';
+  raise notice 'editar rutina: OK';
+end $$;
+
 select set_config('request.jwt.claims', '{"app_metadata":{"role":"admin"}}', false);
 do $$ begin
   insert into exercises (name, slug) values ('Prueba admin', 'prueba-admin');
@@ -194,6 +389,11 @@ do $$ begin
   begin
     perform create_routine('{}');
     raise exception 'anon: pudo llamar a create_routine';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform update_routine(gen_random_uuid(), '{}');
+    raise exception 'anon: pudo llamar a update_routine';
   exception when insufficient_privilege then null;
   end;
   raise notice 'anon (keepalive): OK';
