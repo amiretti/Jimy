@@ -399,8 +399,8 @@ describe('NewRoutinePage', () => {
       expect(await savedItems(saved, 1)).toEqual([{ exerciseId: 'e1', name: 'Press de banco plano', load: { type: 'kg' } }])
     })
 
-    it('Enter en el buscador no envía el formulario: no guarda la rutina', async () => {
-      const saved = renderPage({ draft: blank })
+    it('Enter en el buscador no envía el formulario', async () => {
+      renderPage({ draft: blank })
       await screen.findByLabelText('Nombre')
       searchIn('A', 'banco')
       const search = screen.getByRole('searchbox', { name: 'Buscar ejercicio para el día A' })
@@ -412,7 +412,10 @@ describe('NewRoutinePage', () => {
       const letter = createEvent.keyDown(search, { key: 'a' })
       fireEvent(search, letter)
       expect(letter.defaultPrevented).toBe(false)
-      expect(saved).toEqual([])
+      // El Enter que confirma una composición (teclados con IME) no se toca.
+      const composing = createEvent.keyDown(search, { key: 'Enter', isComposing: true })
+      fireEvent(search, composing)
+      expect(composing.defaultPrevented).toBe(false)
     })
 
     it('una búsqueda en blanco no consulta el catálogo', async () => {

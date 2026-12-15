@@ -78,8 +78,9 @@ export function ExerciseSearch({ dayName, onAdd }: ExerciseSearchProps) {
         value={query}
         autoComplete="off"
         // El buscador está dentro del formulario de la rutina: Enter busca (ya busca mientras se escribe), no guarda.
+        // El Enter que confirma una composición (teclados con IME) se deja pasar.
         onKeyDown={(e) => {
-          if (e.key === 'Enter') e.preventDefault()
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.preventDefault()
         }}
         onChange={(e) => {
           setQuery(e.target.value)
