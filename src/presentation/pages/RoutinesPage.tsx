@@ -6,6 +6,7 @@ import { RoutineMeta, RoutineStatusBadge } from '../components/RoutineInfo'
 import { CardSkeleton, Loading } from '../components/Skeleton'
 
 const NEW_ROUTINE = '/rutinas/nueva'
+const DELETED_ROUTINES = '/rutinas/eliminadas'
 
 /** Clave del `state` de la navegación con el aviso que se anuncia al llegar (por ejemplo, "Rutina eliminada."). */
 export const ROUTINES_NOTICE = 'notice'
@@ -18,6 +19,7 @@ function noticeFrom(state: unknown): string {
 /**
  * Mis rutinas: la activa primero y distinguida con texto, no solo con color.
  * "Nueva rutina" va arriba; sin rutinas es la acción principal y queda junto al aviso.
+ * Al pie, un link discreto a la papelera ("Eliminadas").
  */
 export function RoutinesPage() {
   const { routines } = useServices()
@@ -27,10 +29,14 @@ export function RoutinesPage() {
   const navigate = useNavigate()
   // El aviso se lee una vez al llegar y se saca del historial, para que recargar o volver no lo repita.
   const [notice] = useState(() => noticeFrom(location.state))
-  const hasHistoryState = location.state != null
+  // Solo se saca el aviso: cualquier otro estado de la navegación queda como estaba.
+  const hasNotice = noticeFrom(location.state) !== ''
   useEffect(() => {
-    if (hasHistoryState) navigate(location.pathname, { replace: true, state: null })
-  }, [hasHistoryState, location.pathname, navigate])
+    if (!hasNotice) return
+    const rest = { ...(location.state as Record<string, unknown>) }
+    delete rest[ROUTINES_NOTICE]
+    navigate(location.pathname, { replace: true, state: Object.keys(rest).length > 0 ? rest : null })
+  }, [hasNotice, location.pathname, location.state, navigate])
 
   return (
     <main className="page">
@@ -84,6 +90,12 @@ export function RoutinesPage() {
           ))}
         </ul>
       )}
+      {/* La papelera queda al pie y discreta: es una acción ocasional. */}
+      <p className="page__footer">
+        <Link to={DELETED_ROUTINES} className="text-link">
+          Eliminadas
+        </Link>
+      </p>
     </main>
   )
 }

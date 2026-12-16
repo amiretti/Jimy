@@ -822,11 +822,25 @@ h3 {
 .meta dd {
   margin: 0;
 }
-.back-link {
+.back-link,
+.text-link {
   display: inline-flex;
   align-items: center;
   min-height: var(--touch-min);
   color: var(--color-link);
+}
+/* Pie de página con links secundarios (por ejemplo, "Eliminadas" en Mis rutinas) */
+.page__footer {
+  margin: var(--space-6) 0 0;
+  text-align: center;
+}
+/* Papelera: "Restaurar" en cada rutina eliminada, con área táctil de 48 px */
+.deleted-routine__restore {
+  min-height: var(--touch-target);
+  margin-top: var(--space-3);
+}
+.deleted-routine .error {
+  margin: var(--space-2) 0 0;
 }
 .day {
   margin-top: var(--space-6);
