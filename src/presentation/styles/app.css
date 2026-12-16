@@ -571,6 +571,12 @@ h3 {
   align-items: center;
   gap: var(--space-2);
 }
+/* Subir, bajar y quitar: en fila al final del encabezado de un día o de un ejercicio */
+.draft-item__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
 .draft-item__toggle {
   display: grid;
   grid-template-columns: 1fr auto;

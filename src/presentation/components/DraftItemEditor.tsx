@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { formatPrescription, type LoadType, type Range } from '@domain/routine/routine'
 import type { DraftItem, PrescriptionError, PrescriptionErrors } from '@domain/routine/routine-draft'
 
@@ -9,6 +9,7 @@ const LOAD_TYPES = {
   time: 'Tiempo',
   none: 'Sin carga',
 } as const satisfies Record<LoadType, string>
+
 
 const ERROR_MESSAGES = {
   negative: 'No puede ser negativo.',
@@ -27,7 +28,12 @@ interface DraftItemEditorProps {
   readonly errors?: PrescriptionErrors
   /** Intentos de guardar: en cada uno, si tiene errores, se abre para mostrarlos. */
   readonly saveAttempts: number
+  /** Si hay otro ejercicio antes o después en el día: en el borde, ese botón se deshabilita. */
+  readonly canMoveUp: boolean
+  readonly canMoveDown: boolean
   readonly onChange: (item: DraftItem) => void
+  /** Sube (-1) o baja (1) el ejercicio dentro de su día. */
+  readonly onMove: (delta: -1 | 1) => void
   readonly onRemove: () => void
 }
 
@@ -35,9 +41,19 @@ interface DraftItemEditorProps {
  * Un ejercicio del día con su prescripción: series, reps o tiempo, carga, aproximación y notas.
  * Se pliega para que un día con muchos ejercicios siga siendo corto; arranca abierto si todavía no tiene prescripción
  * y se abre si un intento de guardar le encuentra errores, para que se vean junto a su campo. También arranca abierto
- * si ya trae errores: pasa cuando se vuelve a montar porque se quitó un ejercicio de más arriba.
+ * si ya trae errores.
  */
-export function DraftItemEditor({ item, dayName, errors, saveAttempts, onChange, onRemove }: DraftItemEditorProps) {
+export function DraftItemEditor({
+  item,
+  dayName,
+  errors,
+  saveAttempts,
+  canMoveUp,
+  canMoveDown,
+  onChange,
+  onMove,
+  onRemove,
+}: DraftItemEditorProps) {
   const [open, setOpen] = useState(() => Boolean(errors) || (!item.sets && !item.reps && !item.durationS))
   const [seenAttempts, setSeenAttempts] = useState(saveAttempts)
   if (saveAttempts !== seenAttempts) {
@@ -61,13 +77,73 @@ export function DraftItemEditor({ item, dayName, errors, saveAttempts, onChange,
           <span className="card__prescription">{summary || 'Sin prescripción'}</span>
           <span className="draft-item__chevron" aria-hidden="true" />
         </button>
-        <button type="button" className="btn btn--ghost draft-item__remove" onClick={onRemove}>
-          Quitar{' '}
-          <span className="visually-hidden">{item.name} del día {dayName}</span>
-        </button>
+        <MoveButtons subject={`${item.name} del día ${dayName}`} canMoveUp={canMoveUp} canMoveDown={canMoveDown} onMove={onMove}>
+          <button type="button" className="btn btn--ghost draft-item__remove" onClick={onRemove}>
+            Quitar{' '}
+            <span className="visually-hidden">{item.name} del día {dayName}</span>
+          </button>
+        </MoveButtons>
       </div>
       {open && <PrescriptionFields id={fieldsId} item={item} errors={errors ?? {}} onChange={onChange} />}
     </li>
+  )
+}
+
+interface MoveButtonsProps {
+  /** Lo que se mueve, para el nombre de cada botón: "Subir el día A", "Bajar Press banca del día A". */
+  readonly subject: string
+  readonly canMoveUp: boolean
+  readonly canMoveDown: boolean
+  readonly onMove: (delta: -1 | 1) => void
+  /** Otras acciones de la fila, como quitar: van a continuación, en la misma fila. */
+  readonly children?: ReactNode
+}
+
+/**
+ * Botones para subir y bajar un día o un ejercicio del borrador, de 48 px. En el borde, el que no movería nada se
+ * deshabilita. Después de mover, el foco sigue en el mismo botón o, si quedó en el borde, pasa al otro: nunca se pierde.
+ * Necesita una clave estable en la lista para seguir siendo el mismo componente después de moverse.
+ */
+export function MoveButtons({ subject, canMoveUp, canMoveDown, onMove, children }: MoveButtonsProps) {
+  const upRef = useRef<HTMLButtonElement>(null)
+  const downRef = useRef<HTMLButtonElement>(null)
+  // Dirección del último movimiento, hasta devolver el foco en el render que lo muestra.
+  const moved = useRef<-1 | 1 | null>(null)
+  useLayoutEffect(() => {
+    if (moved.current === null) return
+    const [same, other] = moved.current === -1 ? [upRef.current, downRef.current] : [downRef.current, upRef.current]
+    moved.current = null
+    ;(same && !same.disabled ? same : other)?.focus()
+  })
+  const move = (delta: -1 | 1) => {
+    moved.current = delta
+    onMove(delta)
+  }
+
+  return (
+    <div className="draft-item__actions">
+      <button
+        ref={upRef}
+        type="button"
+        className="btn btn--ghost btn--icon"
+        aria-label={`Subir ${subject}`}
+        disabled={!canMoveUp}
+        onClick={() => move(-1)}
+      >
+        ↑
+      </button>
+      <button
+        ref={downRef}
+        type="button"
+        className="btn btn--ghost btn--icon"
+        aria-label={`Bajar ${subject}`}
+        disabled={!canMoveDown}
+        onClick={() => move(1)}
+      >
+        ↓
+      </button>
+      {children}
+    </div>
   )
 }
 
