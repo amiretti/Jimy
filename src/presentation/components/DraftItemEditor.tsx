@@ -229,7 +229,8 @@ const prescription = ({ warmup, ...item }: DraftItem) =>
   formatPrescription({
     ...item,
     warmup: warmup?.sets !== undefined && warmup.reps !== undefined ? { sets: warmup.sets, reps: warmup.reps } : undefined,
-    id: item.exerciseId,
+    // El editor solo recibe ejercicios, que siempre tienen exerciseId.
+    id: item.exerciseId ?? '',
     position: 0,
     kind: 'exercise',
     perSide: false,

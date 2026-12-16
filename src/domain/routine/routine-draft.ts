@@ -1,9 +1,17 @@
 import type { Exercise } from '../catalog/exercise'
-import type { LoadPrescription, Range, Routine } from './routine'
+import type { LoadPrescription, Range, Routine, RoutineItemKind } from './routine'
 
-/** Ejercicio del catálogo en una rutina que se está creando, con su prescripción. */
+/**
+ * Ítem de una rutina que se está creando o modificando: un ejercicio del catálogo con su prescripción o,
+ * al modificar, una nota del profe ("elongar"), que no tiene ejercicio y cuyo texto es `name`.
+ */
 export interface DraftItem {
-  readonly exerciseId: string
+  /** Solo los ítems que ya están guardados; uno nuevo no tiene. */
+  readonly id?: string
+  /** Sin `kind` es un ejercicio: así se arma una rutina nueva. */
+  readonly kind?: RoutineItemKind
+  /** Siempre en un ejercicio; una nota no tiene. */
+  readonly exerciseId?: string
   readonly name: string
   readonly sets?: Range
   readonly reps?: Range
@@ -12,20 +20,30 @@ export interface DraftItem {
   /** Series de aproximación. Puede quedar a medio cargar mientras se edita: para guardarla necesita las dos. */
   readonly warmup?: { readonly sets?: number; readonly reps?: number }
   readonly notes?: string
+  /** Datos que el editor no muestra: al modificar una rutina se conservan tal como estaban. */
+  readonly supersetGroup?: number
+  readonly perSide?: boolean
+  readonly variants?: number
 }
 
 export interface DraftDay {
+  /** Solo los días que ya están guardados; uno nuevo no tiene. */
+  readonly id?: string
   readonly label: string
   readonly items: readonly DraftItem[]
 }
 
-/** Rutina antes de guardarla. Los días y los ejercicios respetan su orden. */
-export interface RoutineDraft {
+/** Lo que se carga de una rutina, nueva o modificada. Los días y los ejercicios respetan su orden. */
+export interface RoutineFields {
   readonly name: string
   readonly trainer: string
   readonly goal: string
   readonly notes: string
   readonly days: readonly DraftDay[]
+}
+
+/** Rutina nueva antes de guardarla. */
+export interface RoutineDraft extends RoutineFields {
   /** Si al guardar queda como la activa; si no, queda planificada. */
   readonly active: boolean
   /** Fecha de inicio (YYYY-MM-DD); solo cuenta si queda activa. */
@@ -36,6 +54,8 @@ export type RoutineDraftErrors = {
   readonly name?: 'required'
   readonly days?: 'needs-exercise'
   readonly startedOn?: 'required'
+  /** Solo al modificar una rutina finalizada. */
+  readonly endedOn?: 'required' | 'before-start'
   /** Errores de la letra de cada día, por posición. */
   readonly dayLabels?: Readonly<Record<number, 'required' | 'duplicate'>>
   /** Errores de la prescripción de cada ejercicio: por posición del día y, dentro, por posición del ejercicio. */
@@ -130,7 +150,29 @@ export function removeDay(days: readonly DraftDay[], index: number): DraftDay[] 
   return days.filter((_, i) => i !== index)
 }
 
-const isIsoDate = (value: string) => {
+/** Copia de la lista con el elemento de `index` un lugar antes o después; en los bordes queda igual. */
+function moveAt<T>(list: readonly T[], index: number, delta: -1 | 1): T[] {
+  const target = index + delta
+  const moved = [...list]
+  if (index < 0 || index >= list.length || target < 0 || target >= list.length) return moved
+  ;[moved[index], moved[target]] = [moved[target]!, moved[index]!]
+  return moved
+}
+
+/** Sube (-1) o baja (1) un día. */
+export function moveDay(days: readonly DraftDay[], index: number, delta: -1 | 1): DraftDay[] {
+  return moveAt(days, index, delta)
+}
+
+/** Sube (-1) o baja (1) un ítem dentro de su día y devuelve el día con el nuevo orden. */
+export function moveItem(day: DraftDay, index: number, delta: -1 | 1): DraftDay {
+  return { ...day, items: moveAt(day.items, index, delta) }
+}
+
+/** Las notas se muestran pero no tienen prescripción ni cuentan como ejercicio. */
+export const isNote = (item: DraftItem) => item.kind === 'note'
+
+export const isIsoDate = (value: string) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
   const date = new Date(`${value}T00:00:00Z`)
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value)
@@ -143,11 +185,18 @@ const isIsoDate = (value: string) => {
  */
 export function validateRoutineDraft(draft: RoutineDraft): RoutineDraftErrors {
   return {
-    ...(draft.name.trim() === '' && { name: 'required' as const }),
-    ...(!draft.days.some((day) => day.items.length > 0) && { days: 'needs-exercise' as const }),
+    ...validateRoutineFields(draft),
     ...(draft.active && !isIsoDate(draft.startedOn) && { startedOn: 'required' as const }),
-    ...dayLabelErrors(draft.days),
-    ...itemErrors(draft.days),
+  }
+}
+
+/** Reglas comunes a crear y modificar una rutina: todo menos las fechas. */
+export function validateRoutineFields(fields: RoutineFields): RoutineDraftErrors {
+  return {
+    ...(fields.name.trim() === '' && { name: 'required' as const }),
+    ...(!fields.days.some((day) => day.items.some((item) => !isNote(item))) && { days: 'needs-exercise' as const }),
+    ...dayLabelErrors(fields.days),
+    ...itemErrors(fields.days),
   }
 }
 
@@ -194,6 +243,7 @@ function itemErrors(days: readonly DraftDay[]): Pick<RoutineDraftErrors, 'items'
   const errors: Record<number, Record<number, PrescriptionErrors>> = {}
   days.forEach((day, dayIndex) =>
     day.items.forEach((item, itemIndex) => {
+      if (isNote(item)) return
       const found = prescriptionErrors(item)
       if (Object.keys(found).length > 0) errors[dayIndex] = { ...errors[dayIndex], [itemIndex]: found }
     }),
