@@ -1,7 +1,8 @@
 import type { LoadType, Routine, RoutineItem, Range } from '@domain/routine/routine'
 import type { LastPerformance, Session, SetLog } from '@domain/session/session'
 import type { Exercise } from '@domain/catalog/exercise'
-import type { DraftItem, RoutineDraft } from '@domain/routine/routine-draft'
+import type { DraftDay, DraftItem, RoutineDraft } from '@domain/routine/routine-draft'
+import type { RoutineEdit } from '@domain/routine/routine-edit'
 
 /** Filas tal como vienen de Postgres (snake_case). Solo Infrastructure las conoce. */
 export interface RoutineItemRow {
@@ -150,6 +151,37 @@ const toRoutineItemPayload = (item: DraftItem) => ({
   warmup_reps: item.warmup?.reps ?? null,
   notes: item.notes ?? null,
 })
+
+/**
+ * Payload de `update_routine`: reemplaza la rutina entera, así que va todo, con null donde no hay dato. Los días y los
+ * ítems guardados llevan su id; los nuevos, null. Las fechas siguen al estado: una planificada no tiene, una activa no
+ * tiene fin.
+ */
+export function toRoutineUpdatePayload(edit: RoutineEdit) {
+  return {
+    name: edit.name,
+    trainer: edit.trainer,
+    goal: edit.goal,
+    notes: edit.notes,
+    started_on: edit.status === 'planned' ? null : edit.startedOn,
+    ended_on: edit.status === 'ended' ? edit.endedOn : null,
+    days: edit.days.map((day: DraftDay) => ({
+      id: day.id ?? null,
+      label: day.label,
+      items: day.items.map((item) => ({
+        id: item.id ?? null,
+        kind: item.kind ?? 'exercise',
+        // La base conserva el nombre del profe de un ejercicio que sigue; el de una nota es su texto.
+        name: item.name,
+        ...toRoutineItemPayload(item),
+        exercise_id: item.exerciseId ?? null,
+        superset_group: item.supersetGroup ?? null,
+        per_side: item.perSide ?? false,
+        variants: item.variants ?? null,
+      })),
+    })),
+  }
+}
 
 export function toSetLog(row: SetLogRow): SetLog {
   return {

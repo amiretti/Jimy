@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Routine } from '@domain/routine/routine'
 import { newRoutineDraft, type RoutineDraft } from '@domain/routine/routine-draft'
+import { draftForEdit, type RoutineEdit } from '@domain/routine/routine-edit'
 import type { Exercise } from '@domain/catalog/exercise'
 import type { ExerciseCatalog, RoutineRepository } from '../ports/ports'
 import { createRoutineUseCases, InvalidRoutineDraftError } from './routine-use-cases'
@@ -24,6 +25,7 @@ function repo(list: Routine[]): RoutineRepository {
     seedInitial: async () => {},
     nextNumber: async () => list.length + 1,
     create: async () => 'nueva',
+    update: async () => {},
   }
 }
 
@@ -99,6 +101,31 @@ describe('createRoutineUseCases', () => {
     expect(error).toBeInstanceOf(InvalidRoutineDraftError)
     expect((error as InvalidRoutineDraftError).errors).toEqual({ name: 'required', days: 'needs-exercise' })
     expect(create).not.toHaveBeenCalled()
+  })
+
+  it('arma el borrador para modificar una rutina, o null si no existe', async () => {
+    const source = routine(1, { active: true, startedOn: '2026-11-23' })
+    const { editRoutineDraft } = useCases([source])
+    expect(await editRoutineDraft('r1')).toEqual(draftForEdit(source))
+    expect(await editRoutineDraft('otra')).toBeNull()
+  })
+
+  it('guarda una rutina modificada válida', async () => {
+    const update = vi.fn(async () => {})
+    const edit: RoutineEdit = { ...draftForEdit(routine(1)), days: valid().days }
+    await useCases([], { update }).updateRoutine('r1', edit)
+    expect(update).toHaveBeenCalledWith('r1', edit)
+  })
+
+  it('no guarda una rutina modificada inválida y devuelve los errores por campo', async () => {
+    const update = vi.fn(async () => {})
+    const edit: RoutineEdit = { ...draftForEdit(routine(1)), status: 'ended', startedOn: '2026-11-23', endedOn: '2026-11-01' }
+    const error = await useCases([], { update })
+      .updateRoutine('r1', edit)
+      .catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(InvalidRoutineDraftError)
+    expect((error as InvalidRoutineDraftError).errors).toEqual({ days: 'needs-exercise', endedOn: 'before-start' })
+    expect(update).not.toHaveBeenCalled()
   })
 
   it('busca ejercicios en el catálogo y no consulta con una búsqueda vacía', async () => {

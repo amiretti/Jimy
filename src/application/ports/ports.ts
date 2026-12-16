@@ -1,5 +1,6 @@
 import type { Routine } from '@domain/routine/routine'
 import type { RoutineDraft } from '@domain/routine/routine-draft'
+import type { RoutineEdit } from '@domain/routine/routine-edit'
 import type { LastPerformance, Session, SetLog } from '@domain/session/session'
 import type { ItemResolution, ItemStatus } from '@domain/session/progress'
 import type { BodyWeight } from '@domain/body-weight/body-weight'
@@ -37,6 +38,11 @@ export interface RoutineRepository {
   nextNumber(): Promise<number>
   /** Crea la rutina con sus días y ejercicios de una sola vez y devuelve su id. Si queda activa, archiva la anterior. */
   create(draft: RoutineDraft): Promise<string>
+  /**
+   * Reemplaza los datos, días e ítems de la rutina en el lugar: lo que tiene id se conserva y lo que falta se archiva
+   * si tiene historial o se borra si no. No cambia cuál es la activa.
+   */
+  update(routineId: string, edit: RoutineEdit): Promise<void>
 }
 
 export interface SessionRepository {
