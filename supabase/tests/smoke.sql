@@ -590,5 +590,9 @@ do $$ begin
     raise exception 'anon: pudo llamar a restore_routine';
   exception when insufficient_privilege then null;
   end;
+  -- Without a grant, not just the function's own no-user check (which raises the same code).
+  assert not has_function_privilege('anon', 'delete_routine(uuid)', 'execute'), 'anon: puede ejecutar delete_routine';
+  assert not has_function_privilege('anon', 'restore_routine(uuid)', 'execute'), 'anon: puede ejecutar restore_routine';
+  assert not has_function_privilege('anon', 'activate_routine(uuid, date)', 'execute'), 'anon: puede ejecutar activate_routine';
   raise notice 'anon (keepalive): OK';
 end $$;

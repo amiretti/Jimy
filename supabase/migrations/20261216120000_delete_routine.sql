@@ -71,3 +71,7 @@ revoke execute on function delete_routine(uuid) from public, anon;
 revoke execute on function restore_routine(uuid) from public, anon;
 grant execute on function delete_routine(uuid) to authenticated;
 grant execute on function restore_routine(uuid) to authenticated;
+
+-- activate_routine was executable by everyone since it was created; anon has no routine to activate.
+revoke execute on function activate_routine(uuid, date) from public, anon;
+grant execute on function activate_routine(uuid, date) to authenticated;
