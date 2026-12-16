@@ -143,6 +143,13 @@ describe('RoutinePage', () => {
       expect(screen.queryByRole('button', { name: 'Activar esta rutina' })).toBeNull()
     })
 
+    it('si la rutina vuelve sin activar, lo avisa y deja volver a intentar', async () => {
+      renderPage(async () => planned, async () => planned)
+      fireEvent.click(await screen.findByRole('button', { name: 'Activar esta rutina' }))
+      expect((await screen.findByRole('alert')).textContent).toBe('No se pudo activar la rutina. Probá de nuevo.')
+      expect((screen.getByRole('button', { name: 'Activar esta rutina' }) as HTMLButtonElement).disabled).toBe(false)
+    })
+
     it('si no se puede activar, lo avisa y deja volver a intentar', async () => {
       renderPage(async () => planned, async () => Promise.reject(new Error('red')))
       fireEvent.click(await screen.findByRole('button', { name: 'Activar esta rutina' }))

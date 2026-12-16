@@ -81,7 +81,8 @@ function ActivateRoutine({ routineId, onActivated }: { readonly routineId: strin
     setState('busy')
     try {
       const routine = await routines.activateRoutine(routineId)
-      if (!routine) throw new Error('La rutina ya no existe')
+      // Si no existe o vuelve sin activar, no quedó activada: se avisa y se puede reintentar.
+      if (!routine?.active) throw new Error('La rutina no quedó activa')
       onActivated(routine)
     } catch {
       setState('error')
