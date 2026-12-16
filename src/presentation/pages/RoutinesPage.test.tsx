@@ -130,6 +130,26 @@ describe('RoutinesPage', () => {
     expect(screen.getByTestId('historial').textContent).toBe('null')
   })
 
+  it('deja en el historial el estado que no es un aviso', async () => {
+    renderPage(async () => routines, { pathname: '/rutinas', state: { desde: 'otra' } })
+    await screen.findByRole('link', { name: 'Rutina diciembre' })
+    expect(screen.getByTestId('historial').textContent).toBe('{"desde":"otra"}')
+  })
+
+  it('tiene un link discreto a las rutinas eliminadas', async () => {
+    renderPage(async () => routines)
+    await screen.findByRole('link', { name: 'Rutina diciembre' })
+    const link = screen.getByRole('link', { name: 'Eliminadas' })
+    expect(link.getAttribute('href')).toBe('/rutinas/eliminadas')
+    expect(link.className).not.toContain('btn--primary')
+  })
+
+  it('el link a eliminadas también está sin rutinas', async () => {
+    renderPage(async () => [])
+    await screen.findByText('Todavía no tenés rutinas.')
+    expect(screen.getByRole('link', { name: 'Eliminadas' }).getAttribute('href')).toBe('/rutinas/eliminadas')
+  })
+
   it('sin aviso no anuncia nada', async () => {
     const { container } = renderPage(async () => routines)
     await screen.findByRole('link', { name: 'Rutina diciembre' })
