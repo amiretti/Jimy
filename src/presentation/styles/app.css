@@ -553,6 +553,11 @@ h3 {
 }
 
 /* Ejercicios de un día: plegados muestran la prescripción; abiertos, sus campos */
+/* Activar una rutina desde su detalle: el botón y su aclaración */
+.activate-routine {
+  display: grid;
+  gap: var(--space-2);
+}
 .draft-items {
   display: grid;
   gap: var(--space-2);
