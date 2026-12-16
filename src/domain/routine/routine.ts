@@ -104,17 +104,36 @@ export function suggestNextDay(days: readonly RoutineDay[], lastDayId?: string):
   return ordered[(lastIndex + 1) % ordered.length]
 }
 
+export type PrescriptionPartKind = 'warmup' | 'sets' | 'reps' | 'duration' | 'load'
+
+export interface PrescriptionPart {
+  readonly kind: PrescriptionPartKind
+  readonly value: string
+}
+
+/** La prescripción por partes ("3", "6-8 c/lado", "30-60 kg"), para mostrarla rotulada. Una nota no tiene. */
+export function prescriptionParts(item: RoutineItem): PrescriptionPart[] {
+  if (item.kind === 'note') return []
+  const parts: PrescriptionPart[] = []
+  if (item.warmup) parts.push({ kind: 'warmup', value: `${item.warmup.sets}×${item.warmup.reps}` })
+  if (item.sets) parts.push({ kind: 'sets', value: formatRange(item.sets) })
+  if (item.reps) parts.push({ kind: 'reps', value: formatRange(item.reps) + (item.perSide ? ' c/lado' : '') })
+  if (item.durationS) parts.push({ kind: 'duration', value: `${formatRange(item.durationS)} s` })
+  const load = formatLoad(item.load)
+  if (load) parts.push({ kind: 'load', value: load })
+  return parts
+}
+
 /** Formatea la prescripción como en el papel del profe: "4×10-13×25-65 kg". */
 export function formatPrescription(item: RoutineItem): string {
   if (item.kind === 'note') return item.notes ?? ''
-  const parts: string[] = []
-  if (item.sets) parts.push(formatRange(item.sets))
-  if (item.reps) parts.push(formatRange(item.reps) + (item.perSide ? ' c/lado' : ''))
-  if (item.durationS) parts.push(`${formatRange(item.durationS)} s`)
-  const load = formatLoad(item.load)
-  if (load) parts.push(load)
-  const main = parts.join('×')
-  return item.warmup ? `${item.warmup.sets}×${item.warmup.reps} / ${main}` : main
+  const parts = prescriptionParts(item)
+  const main = parts
+    .filter((p) => p.kind !== 'warmup')
+    .map((p) => p.value)
+    .join('×')
+  const warmup = parts.find((p) => p.kind === 'warmup')
+  return warmup ? `${warmup.value} / ${main}` : main
 }
 
 function formatRange({ min, max }: Range): string {

@@ -1,18 +1,20 @@
 import { useCallback } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import type { RoutineEdit } from '@domain/routine/routine-edit'
 import { useServices } from '../hooks/services'
 import { useAsync } from '../hooks/use-async'
 import { RoutineDraftForm } from '../components/RoutineDraftForm'
 import { CardSkeleton, Loading, Skeleton } from '../components/Skeleton'
+import { withDay } from '../components/RoutineDays'
 
-/** Modificar una rutina en el lugar: los mismos días y ejercicios, con sus notas y las fechas de su estado. Al guardar vuelve a su detalle. */
+/** Modificar una rutina en el lugar: los mismos días y ejercicios, con sus notas y las fechas de su estado. Al guardar vuelve a su detalle, en el día que se estaba mirando. */
 export function EditRoutinePage() {
   const { routineId = '' } = useParams()
   const { routines } = useServices()
   const navigate = useNavigate()
   const state = useAsync(useCallback(() => routines.editRoutineDraft(routineId), [routines, routineId]))
-  const detail = `/rutinas/${encodeURIComponent(routineId)}`
+  const [params] = useSearchParams()
+  const detail = withDay(`/rutinas/${encodeURIComponent(routineId)}`, params)
 
   const save = async (edit: RoutineEdit) => {
     await routines.updateRoutine(routineId, edit)

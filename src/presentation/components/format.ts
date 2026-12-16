@@ -16,3 +16,6 @@ export function formatDate(isoDate: string): string {
 
 /** "1 día", "3 días". */
 export const daysLabel = (count: number) => `${count} ${count === 1 ? 'día' : 'días'}`
+
+/** "1 ejercicio", "8 ejercicios". */
+export const exercisesLabel = (count: number) => `${count} ${count === 1 ? 'ejercicio' : 'ejercicios'}`
