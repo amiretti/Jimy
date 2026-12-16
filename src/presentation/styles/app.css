@@ -128,6 +128,14 @@ h3 {
   color: var(--color-on-secondary);
   font-weight: 700;
 }
+/* Acción destructiva: nunca volt; el texto dice qué hace y el rojo solo acompaña */
+.btn--danger {
+  min-height: var(--touch-target);
+  background: transparent;
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+  font-weight: 700;
+}
 .btn--ghost {
   background: transparent;
   border-color: transparent;
@@ -553,6 +561,45 @@ h3 {
 }
 
 /* Ejercicios de un día: plegados muestran la prescripción; abiertos, sus campos */
+/* Eliminar una rutina desde su detalle: separado del resto y con confirmación en el lugar */
+.delete-routine {
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+.delete-routine > .btn--block {
+  margin-top: 0;
+}
+.delete-routine__confirm {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+.delete-routine__question {
+  margin: 0;
+  font-weight: 600;
+}
+.delete-routine__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.delete-routine__actions .btn {
+  flex: 1 1 10rem;
+  min-height: var(--touch-target);
+}
+/* Aviso al llegar (por ejemplo, "Rutina eliminada."): sin texto no ocupa lugar */
+.notice {
+  margin: 0;
+  font-weight: 600;
+}
+.notice:not(:empty) {
+  margin-block: var(--space-3);
+}
 /* Activar una rutina desde su detalle: el botón y su aclaración */
 .activate-routine {
   display: grid;

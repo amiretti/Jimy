@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation, type InitialEntry } from 'react-router-dom'
 import type { Routine } from '@domain/routine/routine'
 import { ServicesProvider, type Services } from '../hooks/services'
 import { RoutinesPage } from './RoutinesPage'
@@ -31,12 +31,27 @@ const routines: Routine[] = [
   },
 ]
 
-function renderPage(listRoutines: () => Promise<Routine[]>) {
+/** Lo que queda guardado en el historial para esta entrada. */
+function HistoryState() {
+  return <p data-testid="historial">{JSON.stringify(useLocation().state)}</p>
+}
+
+function renderPage(listRoutines: () => Promise<Routine[]>, entry: InitialEntry = '/rutinas') {
   const services = { routines: { listRoutines } } as unknown as Services
   return render(
     <ServicesProvider services={services}>
-      <MemoryRouter>
-        <RoutinesPage />
+      <MemoryRouter initialEntries={[entry]}>
+        <Routes>
+          <Route
+            path="/rutinas"
+            element={
+              <>
+                <RoutinesPage />
+                <HistoryState />
+              </>
+            }
+          />
+        </Routes>
       </MemoryRouter>
     </ServicesProvider>,
   )
@@ -104,5 +119,20 @@ describe('RoutinesPage', () => {
     renderPage(() => Promise.reject(new Error('sin conexión')))
     expect((await screen.findByRole('alert')).textContent).toBe('No se pudieron cargar las rutinas.')
     expect(screen.getByRole('link', { name: 'Nueva rutina' }).getAttribute('href')).toBe('/rutinas/nueva')
+  })
+
+  it('al volver de eliminar una rutina, lo anuncia y no lo deja en el historial', async () => {
+    renderPage(async () => routines, { pathname: '/rutinas', state: { notice: 'Rutina eliminada.' } })
+    await screen.findByRole('link', { name: 'Rutina diciembre' })
+    const notice = screen.getByText('Rutina eliminada.')
+    expect(notice.getAttribute('aria-live')).toBe('polite')
+    // Recargar o volver a esta entrada no repite el aviso.
+    expect(screen.getByTestId('historial').textContent).toBe('null')
+  })
+
+  it('sin aviso no anuncia nada', async () => {
+    const { container } = renderPage(async () => routines)
+    await screen.findByRole('link', { name: 'Rutina diciembre' })
+    expect(container.querySelector('[aria-live="polite"]')?.textContent ?? '').toBe('')
   })
 })

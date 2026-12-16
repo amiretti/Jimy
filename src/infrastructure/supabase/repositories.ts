@@ -24,7 +24,7 @@ import {
 } from './mappers'
 
 const ROUTINE_SELECT =
-  'id, number, name, started_on, ended_on, trainer, goal, notes, active, routine_days ( id, label, position, routine_items ( * ) )'
+  'id, number, name, started_on, ended_on, trainer, goal, notes, active, deleted_at, routine_days ( id, label, position, routine_items ( * ) )'
 
 /** Los ids de la base son UUID: un id con otro formato no puede existir. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -116,6 +116,16 @@ export function createSupabaseRoutines(db: SupabaseClient): RoutineRepository {
     },
     async update(routineId, edit) {
       unwrap(await db.rpc('update_routine', { p_routine_id: routineId, p_routine: toRoutineUpdatePayload(edit) }))
+    },
+    async delete(routineId) {
+      unwrap(await db.rpc('delete_routine', { p_routine_id: routineId }))
+    },
+    async restore(routineId) {
+      unwrap(await db.rpc('restore_routine', { p_routine_id: routineId }))
+    },
+    async listDeleted() {
+      const rows = unwrap(await selectRoutines().not('deleted_at', 'is', null).returns<RoutineRow[]>())
+      return rows.map(toRoutine)
     },
   }
 }

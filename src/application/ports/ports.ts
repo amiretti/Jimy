@@ -43,6 +43,12 @@ export interface RoutineRepository {
    * si tiene historial o se borra si no. No cambia cuál es la activa.
    */
   update(routineId: string, edit: RoutineEdit): Promise<void>
+  /** Eliminación lógica: la rutina deja de listarse pero conserva sesiones, series y avance. La activa no se puede eliminar. */
+  delete(routineId: string): Promise<void>
+  /** Saca la rutina de Eliminadas y la deja como estaba (planificada o finalizada, nunca activa). */
+  restore(routineId: string): Promise<void>
+  /** Rutinas eliminadas del usuario, con su fecha de eliminación. */
+  listDeleted(): Promise<Routine[]>
 }
 
 export interface SessionRepository {

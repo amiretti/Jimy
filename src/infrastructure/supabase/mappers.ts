@@ -39,6 +39,8 @@ export interface RoutineRow {
   goal: string | null
   notes: string | null
   active: boolean
+  /** Opcional en el tipo para no exigirlo en cada fila de prueba; el select de rutinas siempre lo trae. */
+  deleted_at?: string | null
   routine_days: { id: string; label: string; position: number; routine_items: RoutineItemRow[] }[]
 }
 
@@ -113,6 +115,7 @@ export function toRoutine(row: RoutineRow): Routine {
     goal: opt(row.goal),
     notes: opt(row.notes),
     active: row.active,
+    deletedAt: opt(row.deleted_at ?? null),
     days: [...row.routine_days]
       .sort((a, b) => a.position - b.position)
       .map((d) => ({

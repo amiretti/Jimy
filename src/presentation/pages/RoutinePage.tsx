@@ -1,10 +1,12 @@
-import { useCallback, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { formatPrescription, type Routine, type RoutineDay } from '@domain/routine/routine'
 import { useServices } from '../hooks/services'
 import { useAsync } from '../hooks/use-async'
 import { RoutineMeta, RoutineStatusBadge } from '../components/RoutineInfo'
 import { CardSkeleton, Loading, Skeleton } from '../components/Skeleton'
+import { BusyButton } from '../components/BusyButton'
+import { ROUTINES_NOTICE } from './RoutinesPage'
 
 const BackLink = () => (
   <Link to="/rutinas" className="back-link">
@@ -68,6 +70,11 @@ export function RoutinePage() {
       {routine.days.map((day) => (
         <DaySection key={day.id} day={day} />
       ))}
+      {routine.active ? (
+        <p className="form__hint delete-routine">Para eliminarla, primero activá otra rutina.</p>
+      ) : (
+        <DeleteRoutine routine={routine} />
+      )}
     </main>
   )
 }
@@ -99,6 +106,86 @@ function ActivateRoutine({ routineId, onActivated }: { readonly routineId: strin
         <p role="alert" className="error">
           No se pudo activar la rutina. Probá de nuevo.
         </p>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Eliminar con confirmación en el lugar: el foco entra a la pregunta en "Cancelar" (la opción segura),
+ * Escape o "Cancelar" la cierran y devuelven el foco a "Eliminar rutina".
+ */
+function DeleteRoutine({ routine }: { readonly routine: Routine }) {
+  const { routines } = useServices()
+  const navigate = useNavigate()
+  const [state, setState] = useState<'closed' | 'confirming' | 'busy' | 'error'>('closed')
+  const trigger = useRef<HTMLButtonElement>(null)
+  const cancel = useRef<HTMLButtonElement>(null)
+  const questionId = useId()
+  const open = state !== 'closed'
+  const busy = state === 'busy'
+
+  useEffect(() => {
+    if (open) cancel.current?.focus()
+  }, [open])
+
+  function close() {
+    if (busy) return
+    setState('closed')
+    trigger.current?.focus()
+  }
+
+  function closeOnEscape(event: KeyboardEvent) {
+    if (event.key === 'Escape') close()
+  }
+
+  async function confirm() {
+    setState('busy')
+    try {
+      await routines.deleteRoutine(routine.id)
+      navigate('/rutinas', { state: { [ROUTINES_NOTICE]: 'Rutina eliminada.' } })
+    } catch {
+      setState('error')
+    }
+  }
+
+  return (
+    <div className="delete-routine">
+      <button
+        ref={trigger}
+        type="button"
+        className="btn btn--danger btn--block"
+        aria-expanded={open}
+        aria-controls={open ? questionId : undefined}
+        onClick={() => (open ? close() : setState('confirming'))}
+      >
+        Eliminar rutina
+      </button>
+      {open && (
+        <div id={questionId} role="group" aria-labelledby={`${questionId}-pregunta`} className="delete-routine__confirm">
+          <p id={`${questionId}-pregunta`} className="delete-routine__question">
+            ¿Eliminar «{routine.name}»? Vas a poder restaurarla desde Eliminadas.
+          </p>
+          <div className="delete-routine__actions">
+            <BusyButton
+              className="btn btn--danger"
+              pending={busy}
+              pendingLabel="Eliminando…"
+              onClick={confirm}
+              onKeyDown={closeOnEscape}
+            >
+              Sí, eliminar
+            </BusyButton>
+            <button ref={cancel} type="button" className="btn btn--secondary" onClick={close} onKeyDown={closeOnEscape} disabled={busy}>
+              Cancelar
+            </button>
+          </div>
+          {state === 'error' && (
+            <p role="alert" className="error">
+              No se pudo eliminar la rutina. Probá de nuevo.
+            </p>
+          )}
+        </div>
       )}
     </div>
   )

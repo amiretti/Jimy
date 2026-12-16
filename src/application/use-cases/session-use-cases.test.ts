@@ -40,6 +40,9 @@ function fakes() {
     nextNumber: async () => 2,
     create: async () => 'nueva',
     update: async () => {},
+    delete: async () => {},
+    restore: async () => {},
+    listDeleted: async () => [],
   }
   const sessions: SessionRepository = {
     start: async (dayId) => (session = { id: 's1', routineDayId: dayId, startedAt: '2026-11-25T10:00:00Z' }),

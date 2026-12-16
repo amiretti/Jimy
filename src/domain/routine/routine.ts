@@ -58,6 +58,8 @@ export interface Routine {
   readonly notes?: string
   readonly active: boolean
   readonly days: readonly RoutineDay[]
+  /** Cuándo se eliminó (timestamp ISO); solo lo tienen las rutinas de Eliminadas. */
+  readonly deletedAt?: string
 }
 
 export type RoutineStatus = 'planned' | 'active' | 'ended'
@@ -83,6 +85,14 @@ export function sortRoutines<T extends Pick<Routine, 'active' | 'startedOn' | 'e
       (b.endedOn ?? '').localeCompare(a.endedOn ?? '') ||
       b.number - a.number,
   )
+}
+
+/**
+ * Orden de Eliminadas: de la eliminada más recientemente a la más vieja.
+ * Las fechas vienen en ISO con el mismo huso, así que se comparan como texto.
+ */
+export function sortDeletedRoutines<T extends Pick<Routine, 'deletedAt' | 'number'>>(routines: readonly T[]): T[] {
+  return [...routines].sort((a, b) => (b.deletedAt ?? '').localeCompare(a.deletedAt ?? '') || b.number - a.number)
 }
 
 /** Sugiere el día que sigue al último entrenado (A → B → C → A). */

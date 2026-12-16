@@ -26,6 +26,9 @@ function repo(list: Routine[]): RoutineRepository {
     nextNumber: async () => list.length + 1,
     create: async () => 'nueva',
     update: async () => {},
+    delete: async () => {},
+    restore: async () => {},
+    listDeleted: async () => [],
   }
 }
 
@@ -112,6 +115,33 @@ describe('createRoutineUseCases', () => {
     const activated = await useCases(list, { activate }).activateRoutine('r2')
     expect(activate).toHaveBeenCalledWith('r2')
     expect(activated).toMatchObject({ id: 'r2', active: true, startedOn: '2026-12-15' })
+  })
+
+  it('elimina una rutina por su id', async () => {
+    const remove = vi.fn(async () => {})
+    await useCases([routine(1)], { delete: remove }).deleteRoutine('r1')
+    expect(remove).toHaveBeenCalledWith('r1')
+  })
+
+  it('si no se puede eliminar, el error llega a quien la eliminó', async () => {
+    const remove = vi.fn(async () => Promise.reject(new Error('es la activa')))
+    await expect(useCases([routine(1)], { delete: remove }).deleteRoutine('r1')).rejects.toThrow('es la activa')
+  })
+
+  it('restaura una rutina eliminada por su id', async () => {
+    const restore = vi.fn(async () => {})
+    await useCases([], { restore }).restoreRoutine('r1')
+    expect(restore).toHaveBeenCalledWith('r1')
+  })
+
+  it('lista las eliminadas de la eliminada más recientemente a la más vieja', async () => {
+    const listDeleted = async () => [
+      routine(1, { deletedAt: '2026-12-01T10:00:00+00:00' }),
+      routine(3, { deletedAt: '2026-12-16T09:00:00+00:00' }),
+      routine(2, { deletedAt: '2026-12-10T22:30:00+00:00' }),
+    ]
+    const deleted = await useCases([], { listDeleted }).listDeletedRoutines()
+    expect(deleted.map((r) => r.number)).toEqual([3, 2, 1])
   })
 
   it('arma el borrador para modificar una rutina, o null si no existe', async () => {

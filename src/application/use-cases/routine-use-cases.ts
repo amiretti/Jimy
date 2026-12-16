@@ -1,4 +1,4 @@
-import { sortRoutines } from '@domain/routine/routine'
+import { sortDeletedRoutines, sortRoutines } from '@domain/routine/routine'
 import {
   draftFromRoutine,
   hasErrors,
@@ -62,6 +62,12 @@ export function createRoutineUseCases({ routines, catalog, today }: RoutineDeps)
       if (hasErrors(errors)) throw new InvalidRoutineDraftError(errors)
       await routines.update(routineId, edit)
     },
+
+    /** Elimina una rutina sin borrar su historial; la base rechaza la activa. */
+    deleteRoutine: (routineId: string) => routines.delete(routineId),
+    restoreRoutine: (routineId: string) => routines.restore(routineId),
+    /** Eliminadas, de la eliminada más recientemente a la más vieja. */
+    listDeletedRoutines: async () => sortDeletedRoutines(await routines.listDeleted()),
 
     searchExercises: async (query: string) => {
       const term = query.trim()
