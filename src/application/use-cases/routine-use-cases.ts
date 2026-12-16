@@ -44,6 +44,12 @@ export function createRoutineUseCases({ routines, catalog, today }: RoutineDeps)
       return routines.create(draft)
     },
 
+    /** Activa una rutina (la activa anterior termina hoy) y devuelve cómo quedó. */
+    activateRoutine: async (routineId: string) => {
+      await routines.activate(routineId)
+      return routines.get(routineId)
+    },
+
     /** Borrador para modificar una rutina existente; `null` si no existe. */
     editRoutineDraft: async (routineId: string): Promise<RoutineEdit | null> => {
       const routine = await routines.get(routineId)

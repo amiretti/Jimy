@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import type { Routine } from '@domain/routine/routine'
 import { ServicesProvider, type Services } from '../hooks/services'
@@ -38,8 +38,11 @@ const routine: Routine = {
   ],
 }
 
-function renderPage(getRoutine: (id: string) => Promise<Routine | null>) {
-  const services = { routines: { getRoutine } } as unknown as Services
+function renderPage(
+  getRoutine: (id: string) => Promise<Routine | null>,
+  activateRoutine: (id: string) => Promise<Routine | null> = async () => null,
+) {
+  const services = { routines: { getRoutine, activateRoutine } } as unknown as Services
   return render(
     <ServicesProvider services={services}>
       <MemoryRouter initialEntries={['/rutinas/r1']}>
@@ -113,5 +116,45 @@ describe('RoutinePage', () => {
     renderPage(async () => ({ ...routine, id: 'r1&x#y' }))
     const link = await screen.findByRole('link', { name: 'Modificar' })
     expect(link.getAttribute('href')).toBe('/rutinas/r1%26x%23y/editar')
+  })
+
+  describe('activar', () => {
+    const planned: Routine = { ...routine, active: false, startedOn: undefined }
+
+    it('ofrece activar una rutina que no es la activa y avisa que la otra activa termina hoy', async () => {
+      renderPage(async () => planned)
+      expect(await screen.findByRole('button', { name: 'Activar esta rutina' })).toBeDefined()
+      expect(screen.getByText('Si tenés otra rutina activa, termina hoy.')).toBeDefined()
+    })
+
+    it('no ofrece activar la rutina activa', async () => {
+      renderPage(async () => routine)
+      await screen.findByRole('heading', { level: 1 })
+      expect(screen.queryByRole('button', { name: 'Activar esta rutina' })).toBeNull()
+    })
+
+    it('al activarla muestra su nuevo estado y lo anuncia', async () => {
+      const activateRoutine = vi.fn(async () => ({ ...routine, startedOn: '2026-12-15' }))
+      renderPage(async () => planned, activateRoutine)
+      fireEvent.click(await screen.findByRole('button', { name: 'Activar esta rutina' }))
+      expect(await screen.findByText('Rutina activada.')).toBeDefined()
+      expect(activateRoutine).toHaveBeenCalledWith('r1')
+      expect(within(screen.getByRole('heading', { level: 1 })).getByText('Activa')).toBeDefined()
+      expect(screen.queryByRole('button', { name: 'Activar esta rutina' })).toBeNull()
+    })
+
+    it('si la rutina vuelve sin activar, lo avisa y deja volver a intentar', async () => {
+      renderPage(async () => planned, async () => planned)
+      fireEvent.click(await screen.findByRole('button', { name: 'Activar esta rutina' }))
+      expect((await screen.findByRole('alert')).textContent).toBe('No se pudo activar la rutina. Probá de nuevo.')
+      expect((screen.getByRole('button', { name: 'Activar esta rutina' }) as HTMLButtonElement).disabled).toBe(false)
+    })
+
+    it('si no se puede activar, lo avisa y deja volver a intentar', async () => {
+      renderPage(async () => planned, async () => Promise.reject(new Error('red')))
+      fireEvent.click(await screen.findByRole('button', { name: 'Activar esta rutina' }))
+      expect((await screen.findByRole('alert')).textContent).toBe('No se pudo activar la rutina. Probá de nuevo.')
+      expect((screen.getByRole('button', { name: 'Activar esta rutina' }) as HTMLButtonElement).disabled).toBe(false)
+    })
   })
 })

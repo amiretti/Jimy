@@ -1,6 +1,6 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { formatPrescription, type RoutineDay } from '@domain/routine/routine'
+import { formatPrescription, type Routine, type RoutineDay } from '@domain/routine/routine'
 import { useServices } from '../hooks/services'
 import { useAsync } from '../hooks/use-async'
 import { RoutineMeta, RoutineStatusBadge } from '../components/RoutineInfo'
@@ -17,6 +17,8 @@ export function RoutinePage() {
   const { routineId = '' } = useParams()
   const { routines } = useServices()
   const state = useAsync(useCallback(() => routines.getRoutine(routineId), [routines, routineId]))
+  // La rutina tal como quedó al activarla, para no volver a pedirla.
+  const [activated, setActivated] = useState<Routine | null>(null)
 
   if (state.status === 'loading') {
     return (
@@ -45,7 +47,7 @@ export function RoutinePage() {
     )
   }
 
-  const routine = state.value
+  const routine = activated?.id === state.value.id ? activated : state.value
   return (
     <main className="page">
       <BackLink />
@@ -53,6 +55,10 @@ export function RoutinePage() {
         {routine.name} <RoutineStatusBadge routine={routine} />
       </h1>
       <RoutineMeta routine={routine} detail />
+      {!routine.active && <ActivateRoutine routineId={routine.id} onActivated={setActivated} />}
+      <p className="visually-hidden" aria-live="polite">
+        {activated?.id === routine.id ? 'Rutina activada.' : ''}
+      </p>
       <Link to={`/rutinas/${encodeURIComponent(routine.id)}/editar`} className="btn btn--secondary btn--block">
         Modificar
       </Link>
@@ -63,6 +69,38 @@ export function RoutinePage() {
         <DaySection key={day.id} day={day} />
       ))}
     </main>
+  )
+}
+
+/** Activar esta rutina: la que estaba activa termina hoy y esta empieza hoy si no tenía fecha de inicio. */
+function ActivateRoutine({ routineId, onActivated }: { readonly routineId: string; readonly onActivated: (r: Routine) => void }) {
+  const { routines } = useServices()
+  const [state, setState] = useState<'idle' | 'busy' | 'error'>('idle')
+
+  async function activate() {
+    setState('busy')
+    try {
+      const routine = await routines.activateRoutine(routineId)
+      // Si no existe o vuelve sin activar, no quedó activada: se avisa y se puede reintentar.
+      if (!routine?.active) throw new Error('La rutina no quedó activa')
+      onActivated(routine)
+    } catch {
+      setState('error')
+    }
+  }
+
+  return (
+    <div className="activate-routine">
+      <button type="button" className="btn btn--primary btn--block" onClick={activate} disabled={state === 'busy'}>
+        Activar esta rutina
+      </button>
+      <p className="form__hint">Si tenés otra rutina activa, termina hoy.</p>
+      {state === 'error' && (
+        <p role="alert" className="error">
+          No se pudo activar la rutina. Probá de nuevo.
+        </p>
+      )}
+    </div>
   )
 }
 

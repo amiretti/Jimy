@@ -103,6 +103,17 @@ describe('createRoutineUseCases', () => {
     expect(create).not.toHaveBeenCalled()
   })
 
+  it('activa una rutina y devuelve cómo quedó', async () => {
+    const list = [routine(1, { active: true, startedOn: '2026-11-01' }), routine(2)]
+    const activate = vi.fn(async (id: string) => {
+      list[0] = { ...list[0]!, active: false, endedOn: '2026-12-15' }
+      list[1] = { ...list[1]!, active: id === 'r2', startedOn: '2026-12-15' }
+    })
+    const activated = await useCases(list, { activate }).activateRoutine('r2')
+    expect(activate).toHaveBeenCalledWith('r2')
+    expect(activated).toMatchObject({ id: 'r2', active: true, startedOn: '2026-12-15' })
+  })
+
   it('arma el borrador para modificar una rutina, o null si no existe', async () => {
     const source = routine(1, { active: true, startedOn: '2026-11-23' })
     const { editRoutineDraft } = useCases([source])
