@@ -2,17 +2,20 @@ import { useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent } fro
 import {
   addDay,
   draftItemFromExercise,
+  moveDay,
+  moveItem,
   removeDay,
   hasErrors,
   validateRoutineDraft,
   type DraftDay,
+  type DraftItem,
   type PrescriptionErrors,
   type RoutineDraft,
   type RoutineDraftErrors,
 } from '@domain/routine/routine-draft'
 import { InvalidRoutineDraftError } from '@application/use-cases/routine-use-cases'
 import { BusyButton } from './BusyButton'
-import { DraftItemEditor } from './DraftItemEditor'
+import { DraftItemEditor, MoveButtons } from './DraftItemEditor'
 import { ExerciseSearch } from './ExerciseSearch'
 
 // La fecha de fin solo existe al modificar una rutina finalizada: una rutina nueva nunca la tiene.
@@ -33,6 +36,13 @@ const DAY_LABEL_MESSAGES = {
 const SAVE_FAILED = 'No se pudo guardar. Probá de nuevo.'
 
 const NO_ERRORS: RoutineDraftErrors = {}
+
+/** Nombre de un día: su letra o, si todavía no tiene, su posición. */
+const dayName = (day: DraftDay, index: number) => day.label.trim() || `${index + 1}`
+
+/** Las claves de una lista siguen a sus elementos al lugar donde los dejó el dominio al reordenarlos. */
+const followKeys = <T, K>(before: readonly T[], after: readonly T[], keys: readonly K[]): K[] =>
+  after.map((element) => keys[before.indexOf(element)]!)
 
 interface RoutineDraftFormProps {
   readonly initial: RoutineDraft
@@ -58,6 +68,8 @@ export function RoutineDraftForm({ initial, onSave }: RoutineDraftFormProps) {
   // lo que se está escribiendo en los demás (búsqueda, editores abiertos) no pase a otro día.
   const nextDayKey = useRef(initial.days.length)
   const [dayKeys, setDayKeys] = useState(() => initial.days.map((_, i) => i))
+  // Lo que se anuncia a lectores de pantalla al mover un día o un ejercicio.
+  const [announcement, setAnnouncement] = useState('')
   // Después de cada intento fallido, el foco va al primer campo con error (ya con su mensaje en pantalla).
   // Solo al guardar: mientras se edita, los errores cambian pero el foco se queda donde está.
   // En el mismo commit que muestra los errores, así el foco no llega tarde a algo que ya cambió.
@@ -84,6 +96,12 @@ export function RoutineDraftForm({ initial, onSave }: RoutineDraftFormProps) {
 
   const update = (changes: Partial<RoutineDraft>) => setDraft((current) => ({ ...current, ...changes }))
   const updateDay = (index: number, day: DraftDay) => update({ days: draft.days.map((d, i) => (i === index ? day : d)) })
+  const moveDayAt = (index: number, delta: -1 | 1) => {
+    const moved = moveDay(draft.days, index, delta)
+    update({ days: moved })
+    setDayKeys((keys) => followKeys(draft.days, moved, keys))
+    setAnnouncement(`Día ${dayName(draft.days[index]!, index)} movido a la posición ${index + delta + 1}`)
+  }
 
   /** Props de accesibilidad de un campo: inválido y descrito por su mensaje. */
   const invalid = (field: FieldError) =>
@@ -158,6 +176,7 @@ export function RoutineDraftForm({ initial, onSave }: RoutineDraftFormProps) {
               key={dayKeys[index]}
               day={day}
               position={index + 1}
+              isLast={index === draft.days.length - 1}
               labelError={errors.dayLabels?.[index]}
               itemErrors={errors.items?.[index]}
               saveAttempts={saveAttempts}
@@ -165,9 +184,8 @@ export function RoutineDraftForm({ initial, onSave }: RoutineDraftFormProps) {
                 dayLabelRefs.current[index] = input
               }}
               onChange={(changed) => updateDay(index, changed)}
-              onRemoveItem={(itemIndex) => {
-                updateDay(index, { ...day, items: day.items.filter((_, j) => j !== itemIndex) })
-              }}
+              onMove={(delta) => moveDayAt(index, delta)}
+              onAnnounce={setAnnouncement}
               onRemove={() => {
                 update({ days: removeDay(draft.days, index) })
                 setDayKeys((keys) => keys.filter((_, i) => i !== index))
@@ -185,6 +203,9 @@ export function RoutineDraftForm({ initial, onSave }: RoutineDraftFormProps) {
         >
           Agregar día
         </button>
+        <p className="visually-hidden" aria-live="polite">
+          {announcement}
+        </p>
       </fieldset>
 
       <div className="form__row">
@@ -225,6 +246,8 @@ export function RoutineDraftForm({ initial, onSave }: RoutineDraftFormProps) {
 interface DraftDayFieldsProps {
   readonly day: DraftDay
   readonly position: number
+  /** Si es el último día: no se puede bajar. */
+  readonly isLast: boolean
   readonly labelError?: DayLabelError
   /** Errores de la prescripción de sus ejercicios, por posición. */
   readonly itemErrors?: Readonly<Record<number, PrescriptionErrors>>
@@ -232,25 +255,52 @@ interface DraftDayFieldsProps {
   readonly saveAttempts: number
   readonly labelRef: (input: HTMLInputElement | null) => void
   readonly onChange: (day: DraftDay) => void
-  readonly onRemoveItem: (index: number) => void
+  /** Sube (-1) o baja (1) el día. */
+  readonly onMove: (delta: -1 | 1) => void
+  /** Avisa a lectores de pantalla que se movió uno de sus ejercicios. */
+  readonly onAnnounce: (message: string) => void
   readonly onRemove: () => void
 }
 
-/** Un día del borrador: su nombre, quitarlo, sus ejercicios con su prescripción y el buscador para agregar más. */
+/**
+ * Un día del borrador: su nombre, moverlo, quitarlo, sus ejercicios con su prescripción (que también se mueven
+ * y se quitan) y el buscador para agregar más.
+ */
 function DraftDayFields({
   day,
   position,
+  isLast,
   labelError,
   itemErrors,
   saveAttempts,
   labelRef,
   onChange,
-  onRemoveItem,
+  onMove,
+  onAnnounce,
   onRemove,
 }: DraftDayFieldsProps) {
   const inputId = useId()
   const errorId = `${inputId}-error`
-  const name = day.label.trim() || `${position}`
+  const name = dayName(day, position - 1)
+  // Como los días, cada ejercicio lleva una clave propia (los nuevos no tienen id): así, al moverlo o al quitar
+  // otro, su editor sigue siendo el mismo, abierto o cerrado y con lo que se está escribiendo.
+  const nextItemKey = useRef(day.items.length)
+  const [itemKeys, setItemKeys] = useState(() => day.items.map((_, i) => i))
+  const addItem = (item: DraftItem) => {
+    const key = nextItemKey.current++
+    setItemKeys((keys) => [...keys, key])
+    onChange({ ...day, items: [...day.items, item] })
+  }
+  const removeItem = (index: number) => {
+    setItemKeys((keys) => keys.filter((_, i) => i !== index))
+    onChange({ ...day, items: day.items.filter((_, i) => i !== index) })
+  }
+  const moveItemAt = (index: number, delta: -1 | 1) => {
+    const moved = moveItem(day, index, delta)
+    setItemKeys((keys) => followKeys(day.items, moved.items, keys))
+    onChange(moved)
+    onAnnounce(`${day.items[index]!.name} movido a la posición ${index + delta + 1} del día ${name}`)
+  }
   return (
     <li className="draft-day">
       <div className="draft-day__header">
@@ -264,9 +314,11 @@ function DraftDayFields({
           onChange={(e) => onChange({ ...day, label: e.target.value })}
           {...(labelError && { 'aria-invalid': true, 'aria-describedby': errorId })}
         />
-        <button type="button" className="btn btn--ghost draft-day__remove" aria-label={`Quitar el día ${name}`} onClick={onRemove}>
-          Quitar
-        </button>
+        <MoveButtons subject={`el día ${name}`} canMoveUp={position > 1} canMoveDown={!isLast} onMove={onMove}>
+          <button type="button" className="btn btn--ghost draft-day__remove" aria-label={`Quitar el día ${name}`} onClick={onRemove}>
+            Quitar
+          </button>
+        </MoveButtons>
       </div>
       {labelError && (
         <p id={errorId} className="field-error">
@@ -279,21 +331,23 @@ function DraftDayFields({
         <ol className="draft-items" aria-label={`Ejercicios del día ${name}`}>
           {day.items.map((item, i) => (
             <DraftItemEditor
-              // Los ejercicios no tienen id hasta guardarse; el editor igual muestra lo que trae si otro ocupa su lugar.
-              key={`${item.exerciseId}-${i}`}
+              key={itemKeys[i]}
               item={item}
               dayName={name}
               errors={itemErrors?.[i]}
               saveAttempts={saveAttempts}
+              canMoveUp={i > 0}
+              canMoveDown={i < day.items.length - 1}
               onChange={(changed) => onChange({ ...day, items: day.items.map((it, j) => (j === i ? changed : it)) })}
-              onRemove={() => onRemoveItem(i)}
+              onMove={(delta) => moveItemAt(i, delta)}
+              onRemove={() => removeItem(i)}
             />
           ))}
         </ol>
       )}
       <ExerciseSearch
         dayName={name}
-        onAdd={(exercise) => onChange({ ...day, items: [...day.items, draftItemFromExercise(exercise)] })}
+        onAdd={(exercise) => addItem(draftItemFromExercise(exercise))}
       />
     </li>
   )

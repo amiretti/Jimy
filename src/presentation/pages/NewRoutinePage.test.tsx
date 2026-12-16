@@ -826,4 +826,106 @@ describe('NewRoutinePage', () => {
       expect(saved[0]!.days.map((day) => day.items.length)).toEqual([0, 0, 1])
     })
   })
+
+  describe('reordenar', () => {
+    const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement
+    const itemNames = (day: string) =>
+      within(screen.getByRole('list', { name: `Ejercicios del día ${day}` }))
+        .getAllByRole('listitem')
+        .map((li) => li.querySelector('.day__item-name')?.textContent)
+    /** Día A con el press de banco y el inclinado, en ese orden. */
+    async function twoExercises() {
+      const saved = renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await addExercise('A', 'banco', 'Press de banco plano')
+      await addExercise('A', 'inclinado', 'Press inclinado con mancuernas')
+      return saved
+    }
+
+    it('un día sube o baja con sus ejercicios y se guarda en ese orden', async () => {
+      const saved = renderPage()
+      await screen.findByLabelText('Nombre')
+      fireEvent.click(button('Bajar el día A'))
+      expect(dayLabels()).toEqual(['B', 'A', 'C'])
+      fireEvent.click(button('Subir el día C'))
+      expect(dayLabels()).toEqual(['B', 'C', 'A'])
+      expect(within(screen.getByRole('list', { name: 'Ejercicios del día A' })).getByRole('listitem').textContent).toContain(
+        'Press de banco plano',
+      )
+      save()
+      await screen.findByText('Detalle de la rutina')
+      expect(saved[0]!.days.map((day) => [day.label, day.items.length])).toEqual([
+        ['B', 0],
+        ['C', 0],
+        ['A', 1],
+      ])
+    })
+
+    it('un ejercicio sube o baja dentro de su día y se guarda en ese orden', async () => {
+      const saved = await twoExercises()
+      fireEvent.click(button('Subir Press inclinado con mancuernas del día A'))
+      expect(itemNames('A')).toEqual(['Press inclinado con mancuernas', 'Press de banco plano'])
+      fireEvent.click(button('Subir Press de banco plano del día A'))
+      expect(itemNames('A')).toEqual(['Press de banco plano', 'Press inclinado con mancuernas'])
+      fireEvent.click(button('Bajar Press de banco plano del día A'))
+      expect((await savedItems(saved)).map((item) => item.name)).toEqual(['Press inclinado con mancuernas', 'Press de banco plano'])
+    })
+
+    it('en los bordes, el botón que no movería nada está deshabilitado', async () => {
+      await twoExercises()
+      expect(button('Subir el día A').disabled).toBe(true)
+      expect(button('Bajar el día A').disabled).toBe(false)
+      expect(button('Subir el día B').disabled).toBe(false)
+      expect(button('Bajar el día C').disabled).toBe(true)
+      expect(button('Subir Press de banco plano del día A').disabled).toBe(true)
+      expect(button('Bajar Press de banco plano del día A').disabled).toBe(false)
+      expect(button('Subir Press inclinado con mancuernas del día A').disabled).toBe(false)
+      expect(button('Bajar Press inclinado con mancuernas del día A').disabled).toBe(true)
+    })
+
+    it('los botones tienen el tamaño táctil de una acción de registro', async () => {
+      await twoExercises()
+      for (const name of ['Subir el día B', 'Bajar Press de banco plano del día A']) {
+        expect(button(name).className).toContain('btn--icon')
+      }
+    })
+
+    it('anuncia cada movimiento a lectores de pantalla', async () => {
+      await twoExercises()
+      fireEvent.click(button('Bajar el día A'))
+      const live = screen.getByText('Día A movido a la posición 2')
+      expect(live.getAttribute('aria-live')).toBe('polite')
+      fireEvent.click(button('Bajar Press de banco plano del día A'))
+      expect(live.textContent).toBe('Press de banco plano movido a la posición 2 del día A')
+    })
+
+    it('después de mover, el foco queda en el mismo botón o pasa al otro si llegó al borde', async () => {
+      await twoExercises()
+      const down = button('Bajar el día A')
+      down.focus()
+      fireEvent.click(down)
+      expect(document.activeElement).toBe(button('Bajar el día A'))
+      fireEvent.click(button('Bajar el día A'))
+      expect(document.activeElement).toBe(button('Subir el día A'))
+
+      const up = button('Subir Press inclinado con mancuernas del día A')
+      up.focus()
+      fireEvent.click(up)
+      expect(document.activeElement).toBe(button('Bajar Press inclinado con mancuernas del día A'))
+    })
+
+    it('al mover, cada ejercicio y cada día conservan lo que tenían abierto o escrito', async () => {
+      await twoExercises()
+      // Los dos arrancan abiertos (sin prescripción): se cierra el primero.
+      fireEvent.click(screen.getByRole('button', { name: /^Press de banco plano/, expanded: true }))
+      searchIn('A', 'plancha')
+      fireEvent.click(button('Subir Press inclinado con mancuernas del día A'))
+      expect(screen.getByRole('button', { name: /^Press de banco plano/, expanded: false })).toBeDefined()
+      expect(screen.getByRole('button', { name: /^Press inclinado con mancuernas/, expanded: true })).toBeDefined()
+      fireEvent.click(button('Bajar el día A'))
+      expect((screen.getByRole('searchbox', { name: 'Buscar ejercicio para el día A' }) as HTMLInputElement).value).toBe('plancha')
+      expect((screen.getByRole('searchbox', { name: 'Buscar ejercicio para el día B' }) as HTMLInputElement).value).toBe('')
+      expect(screen.getByRole('button', { name: /^Press de banco plano/, expanded: false })).toBeDefined()
+    })
+  })
 })
