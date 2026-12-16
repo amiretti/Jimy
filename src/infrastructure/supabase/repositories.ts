@@ -14,6 +14,7 @@ import {
   toPerformance,
   toRoutine,
   toRoutinePayload,
+  toRoutineUpdatePayload,
   toSession,
   toSetLog,
   type ExerciseRow,
@@ -59,24 +60,32 @@ export function createSupabaseAuth(db: SupabaseClient): AuthPort {
 }
 
 export function createSupabaseRoutines(db: SupabaseClient): RoutineRepository {
+  /**
+   * Rutinas con sus días e ítems, sin los archivados al modificarlas (conservan el historial pero ya no se muestran).
+   * El filtro va sobre los recursos embebidos, no sobre la rutina: sin `!inner`, una rutina sin días visibles se trae igual.
+   */
+  const selectRoutines = () =>
+    db
+      .from('routines')
+      .select(ROUTINE_SELECT)
+      .is('routine_days.archived_at', null)
+      .is('routine_days.routine_items.archived_at', null)
   async function byId(id: string) {
-    return toRoutine(unwrap(await db.from('routines').select(ROUTINE_SELECT).eq('id', id).single<RoutineRow>()))
+    return toRoutine(unwrap(await selectRoutines().eq('id', id).single<RoutineRow>()))
   }
   return {
     async getActive() {
-      const row = unwrap(await db.from('routines').select(ROUTINE_SELECT).eq('active', true).maybeSingle<RoutineRow>())
+      const row = unwrap(await selectRoutines().eq('active', true).maybeSingle<RoutineRow>())
       return row ? toRoutine(row) : null
     },
     async list() {
-      const rows = unwrap(await db.from('routines').select(ROUTINE_SELECT).is('deleted_at', null).returns<RoutineRow[]>())
+      const rows = unwrap(await selectRoutines().is('deleted_at', null).returns<RoutineRow[]>())
       return rows.map(toRoutine)
     },
     async get(routineId) {
       // Un id mal formado (por ejemplo, tipeado en la URL) haría fallar la consulta: es una rutina que no existe.
       if (!UUID.test(routineId)) return null
-      const row = unwrap(
-        await db.from('routines').select(ROUTINE_SELECT).eq('id', routineId).is('deleted_at', null).maybeSingle<RoutineRow>(),
-      )
+      const row = unwrap(await selectRoutines().eq('id', routineId).is('deleted_at', null).maybeSingle<RoutineRow>())
       return row ? toRoutine(row) : null
     },
     async duplicate(routineId, name) {
@@ -104,6 +113,9 @@ export function createSupabaseRoutines(db: SupabaseClient): RoutineRepository {
         }),
       )
       return id as string
+    },
+    async update(routineId, edit) {
+      unwrap(await db.rpc('update_routine', { p_routine_id: routineId, p_routine: toRoutineUpdatePayload(edit) }))
     },
   }
 }

@@ -5,6 +5,8 @@ import {
   addDay,
   draftFromRoutine,
   draftItemFromExercise,
+  moveDay,
+  moveItem,
   newRoutineDraft,
   removeDay,
   validateRoutineDraft,
@@ -52,6 +54,30 @@ describe('addDay y removeDay', () => {
   it('quita el día indicado sin tocar los demás', () => {
     const days = removeDay(newRoutineDraft(1, '2026-12-14').days, 1)
     expect(days.map((d) => d.label)).toEqual(['A', 'C'])
+  })
+})
+
+describe('moveDay y moveItem', () => {
+  const days = newRoutineDraft(1, '2026-12-14').days
+
+  it('mueve un día un lugar arriba o abajo sin tocar el original', () => {
+    expect(moveDay(days, 1, -1).map((d) => d.label)).toEqual(['B', 'A', 'C'])
+    expect(moveDay(days, 1, 1).map((d) => d.label)).toEqual(['A', 'C', 'B'])
+    expect(days.map((d) => d.label)).toEqual(['A', 'B', 'C'])
+  })
+
+  it('en los bordes no mueve nada', () => {
+    expect(moveDay(days, 0, -1).map((d) => d.label)).toEqual(['A', 'B', 'C'])
+    expect(moveDay(days, 2, 1).map((d) => d.label)).toEqual(['A', 'B', 'C'])
+  })
+
+  it('mueve un ejercicio dentro de su día, también en los bordes sin cambios', () => {
+    const day = { id: 'd1', label: 'A', items: [bench, { ...bench, exerciseId: 'e2' }, { ...bench, exerciseId: 'e3' }] }
+    expect(moveItem(day, 2, -1)).toEqual({ ...day, items: [day.items[0], day.items[2], day.items[1]] })
+    expect(moveItem(day, 0, 1).items.map((i) => i.exerciseId)).toEqual(['e2', 'e1', 'e3'])
+    expect(moveItem(day, 0, -1).items.map((i) => i.exerciseId)).toEqual(['e1', 'e2', 'e3'])
+    expect(moveItem(day, 2, 1).items.map((i) => i.exerciseId)).toEqual(['e1', 'e2', 'e3'])
+    expect(day.items.map((i) => i.exerciseId)).toEqual(['e1', 'e2', 'e3'])
   })
 })
 
@@ -146,6 +172,16 @@ describe('validateRoutineDraft', () => {
       { label: 'B', items: [] },
     ]
     expect(validateRoutineDraft(draft({ days }))).toEqual({ dayLabels: { 1: 'required', 2: 'duplicate' } })
+  })
+
+  it('una nota no cuenta como ejercicio del día', () => {
+    const note: DraftItem = { kind: 'note', name: 'Elongar', load: { type: 'none' } }
+    expect(validateRoutineDraft(draft({ days: [{ label: 'A', items: [note] }] }))).toEqual({ days: 'needs-exercise' })
+  })
+
+  it('una nota no tiene prescripción que validar', () => {
+    const note: DraftItem = { kind: 'note', name: 'Elongar', sets: { min: 4, max: 3 }, load: { type: 'none', min: -1 } }
+    expect(validateRoutineDraft(draft({ days: [{ label: 'A', items: [note, bench] }] }))).toEqual({})
   })
 
   it('si queda planificada no mira la fecha de inicio', () => {

@@ -7,6 +7,7 @@ import {
   type RoutineDraft,
   type RoutineDraftErrors,
 } from '@domain/routine/routine-draft'
+import { draftForEdit, validateRoutineEdit, type RoutineEdit } from '@domain/routine/routine-edit'
 import type { ExerciseCatalog, RoutineRepository } from '../ports/ports'
 
 export interface RoutineDeps {
@@ -41,6 +42,19 @@ export function createRoutineUseCases({ routines, catalog, today }: RoutineDeps)
       const errors = validateRoutineDraft(draft)
       if (hasErrors(errors)) throw new InvalidRoutineDraftError(errors)
       return routines.create(draft)
+    },
+
+    /** Borrador para modificar una rutina existente; `null` si no existe. */
+    editRoutineDraft: async (routineId: string): Promise<RoutineEdit | null> => {
+      const routine = await routines.get(routineId)
+      return routine ? draftForEdit(routine) : null
+    },
+
+    /** Valida con las reglas del dominio y guarda los cambios en la misma rutina. */
+    updateRoutine: async (routineId: string, edit: RoutineEdit): Promise<void> => {
+      const errors = validateRoutineEdit(edit)
+      if (hasErrors(errors)) throw new InvalidRoutineDraftError(errors)
+      await routines.update(routineId, edit)
     },
 
     searchExercises: async (query: string) => {

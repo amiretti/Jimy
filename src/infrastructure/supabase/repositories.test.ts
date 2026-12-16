@@ -122,6 +122,152 @@ describe('createSupabaseRoutines', () => {
     expect(rpc).toHaveBeenCalledWith('create_routine', expect.objectContaining({ p_active: false, p_started_on: null }))
   })
 
+  it('modificar manda la rutina entera con los ids, las notas y los datos que el editor no muestra', async () => {
+    const rpc = vi.fn(async () => ({ data: null, error: null }))
+    await createSupabaseRoutines({ rpc } as unknown as SupabaseClient).update('r1', {
+      status: 'active',
+      name: 'Rutina noviembre',
+      trainer: 'Ana',
+      goal: '',
+      notes: '',
+      startedOn: '2026-11-23',
+      endedOn: '2026-12-01',
+      days: [
+        {
+          id: 'd1',
+          label: 'A',
+          items: [
+            { id: 'i1', kind: 'note', name: 'Elongar', load: { type: 'none' }, perSide: false },
+            {
+              id: 'i2',
+              kind: 'exercise',
+              exerciseId: 'e1',
+              name: 'Press plano (barra)',
+              supersetGroup: 2,
+              sets: { min: 4, max: 4 },
+              load: { type: 'kg', min: 40 },
+              warmup: { sets: 1, reps: 10 },
+              perSide: true,
+              variants: 3,
+            },
+          ],
+        },
+        { label: 'B', items: [{ exerciseId: 'e2', name: 'Plancha', durationS: { min: 30, max: 45 }, load: { type: 'time' } }] },
+      ],
+    })
+
+    const empty = {
+      superset_group: null,
+      sets_min: null,
+      sets_max: null,
+      reps_min: null,
+      reps_max: null,
+      duration_min_s: null,
+      duration_max_s: null,
+      load_min: null,
+      load_max: null,
+      load_label: null,
+      warmup_sets: null,
+      warmup_reps: null,
+      per_side: false,
+      variants: null,
+      notes: null,
+    }
+    expect(rpc).toHaveBeenCalledWith('update_routine', {
+      p_routine_id: 'r1',
+      p_routine: {
+        name: 'Rutina noviembre',
+        trainer: 'Ana',
+        goal: '',
+        notes: '',
+        // Una activa no tiene fecha de fin, aunque el borrador traiga una.
+        started_on: '2026-11-23',
+        ended_on: null,
+        days: [
+          {
+            id: 'd1',
+            label: 'A',
+            items: [
+              { ...empty, id: 'i1', kind: 'note', exercise_id: null, name: 'Elongar', load_type: 'none' },
+              {
+                ...empty,
+                id: 'i2',
+                kind: 'exercise',
+                exercise_id: 'e1',
+                name: 'Press plano (barra)',
+                superset_group: 2,
+                sets_min: 4,
+                sets_max: 4,
+                load_type: 'kg',
+                load_min: 40,
+                warmup_sets: 1,
+                warmup_reps: 10,
+                per_side: true,
+                variants: 3,
+              },
+            ],
+          },
+          {
+            id: null,
+            label: 'B',
+            items: [
+              {
+                ...empty,
+                id: null,
+                kind: 'exercise',
+                exercise_id: 'e2',
+                name: 'Plancha',
+                duration_min_s: 30,
+                duration_max_s: 45,
+                load_type: 'time',
+              },
+            ],
+          },
+        ],
+      },
+    })
+  })
+
+  it('modificar manda las fechas que corresponden al estado: ninguna en una planificada, las dos en una finalizada', async () => {
+    const rpc = vi.fn(async () => ({ data: null, error: null }))
+    const routines = createSupabaseRoutines({ rpc } as unknown as SupabaseClient)
+    const edit = { name: 'R', trainer: '', goal: '', notes: '', startedOn: '2026-11-23', endedOn: '2026-12-01', days: [] }
+
+    await routines.update('r1', { ...edit, status: 'planned' })
+    expect(rpc).toHaveBeenLastCalledWith(
+      'update_routine',
+      expect.objectContaining({ p_routine: expect.objectContaining({ started_on: null, ended_on: null }) }),
+    )
+    await routines.update('r1', { ...edit, status: 'ended' })
+    expect(rpc).toHaveBeenLastCalledWith(
+      'update_routine',
+      expect.objectContaining({ p_routine: expect.objectContaining({ started_on: '2026-11-23', ended_on: '2026-12-01' }) }),
+    )
+  })
+
+  it('cada lectura de rutinas deja afuera los días y los ítems archivados, sin perder la rutina', async () => {
+    const read = async (query: (routines: ReturnType<typeof createSupabaseRoutines>) => Promise<unknown>, data: unknown) => {
+      const { db, calls } = fakeQuery({ data, error: null })
+      await query(createSupabaseRoutines(db))
+      expect(calls).toContainEqual(['is', 'routine_days.archived_at', null])
+      expect(calls).toContainEqual(['is', 'routine_days.routine_items.archived_at', null])
+      // Con !inner, una rutina sin días visibles desaparecería.
+      expect(JSON.stringify(calls)).not.toContain('!inner')
+    }
+    await read((r) => r.getActive(), row)
+    await read((r) => r.list(), [row])
+    await read((r) => r.get(ROUTINE_ID), row)
+  })
+
+  it('duplicar trae la copia sin días ni ítems archivados', async () => {
+    const { db, calls } = fakeQuery({ data: row, error: null })
+    const rpc = vi.fn(async () => ({ data: 'copia', error: null }))
+    await createSupabaseRoutines(Object.assign(db, { rpc })).duplicate('r1', 'Copia')
+    expect(calls).toContainEqual(['eq', 'id', 'copia'])
+    expect(calls).toContainEqual(['is', 'routine_days.archived_at', null])
+    expect(calls).toContainEqual(['is', 'routine_days.routine_items.archived_at', null])
+  })
+
   it('el listado excluye las rutinas eliminadas y las mapea', async () => {
     const { db, calls } = fakeQuery({ data: [row], error: null })
     const list = await createSupabaseRoutines(db).list()

@@ -15,7 +15,8 @@ import { BusyButton } from './BusyButton'
 import { DraftItemEditor } from './DraftItemEditor'
 import { ExerciseSearch } from './ExerciseSearch'
 
-type FieldError = Exclude<keyof RoutineDraftErrors, 'dayLabels' | 'items'>
+// La fecha de fin solo existe al modificar una rutina finalizada: una rutina nueva nunca la tiene.
+type FieldError = Exclude<keyof RoutineDraftErrors, 'dayLabels' | 'items' | 'endedOn'>
 type DayLabelError = NonNullable<RoutineDraftErrors['dayLabels']>[number]
 
 const ERROR_MESSAGES = {
