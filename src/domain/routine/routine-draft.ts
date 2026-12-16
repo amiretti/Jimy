@@ -60,6 +60,8 @@ export type RoutineDraftErrors = {
   readonly dayLabels?: Readonly<Record<number, 'required' | 'duplicate'>>
   /** Errores de la prescripción de cada ejercicio: por posición del día y, dentro, por posición del ejercicio. */
   readonly items?: Readonly<Record<number, Readonly<Record<number, PrescriptionErrors>>>>
+  /** Notas del profe sin texto, por posición del día y, dentro, por posición del ítem. */
+  readonly noteTexts?: Readonly<Record<number, Readonly<Record<number, 'required'>>>>
 }
 
 /**
@@ -190,14 +192,26 @@ export function validateRoutineDraft(draft: RoutineDraft): RoutineDraftErrors {
   }
 }
 
-/** Reglas comunes a crear y modificar una rutina: todo menos las fechas. */
+/** Reglas comunes a crear y modificar una rutina: todo menos las fechas. Una nota necesita su texto. */
 export function validateRoutineFields(fields: RoutineFields): RoutineDraftErrors {
   return {
     ...(fields.name.trim() === '' && { name: 'required' as const }),
     ...(!fields.days.some((day) => day.items.some((item) => !isNote(item))) && { days: 'needs-exercise' as const }),
     ...dayLabelErrors(fields.days),
     ...itemErrors(fields.days),
+    ...noteTextErrors(fields.days),
   }
+}
+
+/** Solo las notas en blanco, así un borrador válido no trae `noteTexts`. */
+function noteTextErrors(days: readonly DraftDay[]): Pick<RoutineDraftErrors, 'noteTexts'> {
+  const errors: Record<number, Record<number, 'required'>> = {}
+  days.forEach((day, dayIndex) =>
+    day.items.forEach((item, itemIndex) => {
+      if (isNote(item) && item.name.trim() === '') errors[dayIndex] = { ...errors[dayIndex], [itemIndex]: 'required' }
+    }),
+  )
+  return Object.keys(errors).length > 0 ? { noteTexts: errors } : {}
 }
 
 const isNegative = (value: number | undefined) => value !== undefined && value < 0

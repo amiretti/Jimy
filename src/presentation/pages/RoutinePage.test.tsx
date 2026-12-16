@@ -108,4 +108,10 @@ describe('RoutinePage', () => {
     const link = await screen.findByRole('link', { name: 'Crear una rutina a partir de esta' })
     expect(link.getAttribute('href')).toBe('/rutinas/nueva?desde=r1%26x%23y')
   })
+
+  it('ofrece modificar la rutina, con el id escapado', async () => {
+    renderPage(async () => ({ ...routine, id: 'r1&x#y' }))
+    const link = await screen.findByRole('link', { name: 'Modificar' })
+    expect(link.getAttribute('href')).toBe('/rutinas/r1%26x%23y/editar')
+  })
 })

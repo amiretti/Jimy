@@ -532,6 +532,7 @@ h3 {
   background: var(--color-bg);
 }
 .draft-day__remove,
+.draft-day__add-note,
 .draft-days__add {
   min-height: var(--touch-target);
   min-width: var(--touch-target);
@@ -612,6 +613,16 @@ h3 {
 .draft-item__remove {
   min-height: var(--touch-target);
   min-width: var(--touch-target);
+}
+/* Nota del profe: su texto con la etiqueta arriba; los botones se alinean con el campo */
+.draft-item__header--note {
+  align-items: end;
+}
+.draft-note {
+  min-width: 0;
+}
+.draft-day__add-note {
+  justify-self: start;
 }
 .draft-item__fields {
   display: grid;

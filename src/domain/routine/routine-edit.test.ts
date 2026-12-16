@@ -115,6 +115,15 @@ describe('validateRoutineEdit', () => {
     })
   })
 
+  it('una nota en blanco necesita su texto: el error va por día y posición', () => {
+    const note = (name: string): DraftItem => ({ kind: 'note', name, load: { type: 'none' } })
+    const days = [
+      { label: 'A', items: [bench, note('Elongar')] },
+      { label: 'B', items: [note('  '), bench] },
+    ]
+    expect(validateRoutineEdit(edit({ days }))).toEqual({ noteTexts: { 1: { 0: 'required' } } })
+  })
+
   it('una planificada no mira las fechas', () => {
     expect(validateRoutineEdit(edit({ status: 'planned', startedOn: '', endedOn: 'x' }))).toEqual({})
   })
