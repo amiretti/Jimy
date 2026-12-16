@@ -801,9 +801,33 @@ h3 {
 .routine-card__link:focus-visible {
   outline: none;
 }
-.routine-card:focus-within {
+/* El anillo de la tarjeta es solo para el link: los botones de abajo muestran el suyo */
+.routine-card:has(.routine-card__link:focus-visible) {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
+}
+/* Acciones de la tarjeta: por encima del link que la cubre, neutras (volt es solo de la acción principal)
+   y de 48 px. La confirmación de eliminar ocupa todo el ancho debajo de los botones. */
+.routine-card__actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+.routine-card__delete {
+  display: contents;
+}
+.routine-card__action {
+  flex: 1 1 8rem;
+  min-height: var(--touch-target);
+}
+.routine-card__actions .delete-routine__confirm {
+  flex-basis: 100%;
+  margin-top: var(--space-1);
 }
 .badge--muted {
   background: transparent;

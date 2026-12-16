@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import axe from 'axe-core'
 import { MemoryRouter, Route, Routes, useLocation, type InitialEntry } from 'react-router-dom'
 import type { Routine } from '@domain/routine/routine'
 import { ServicesProvider, type Services } from '../hooks/services'
@@ -36,8 +37,12 @@ function HistoryState() {
   return <p data-testid="historial">{JSON.stringify(useLocation().state)}</p>
 }
 
-function renderPage(listRoutines: () => Promise<Routine[]>, entry: InitialEntry = '/rutinas') {
-  const services = { routines: { listRoutines } } as unknown as Services
+function renderPage(
+  listRoutines: () => Promise<Routine[]>,
+  entry: InitialEntry = '/rutinas',
+  deleteRoutine: (id: string) => Promise<void> = async () => {},
+) {
+  const services = { routines: { listRoutines, deleteRoutine } } as unknown as Services
   return render(
     <ServicesProvider services={services}>
       <MemoryRouter initialEntries={[entry]}>
@@ -154,5 +159,84 @@ describe('RoutinesPage', () => {
     const { container } = renderPage(async () => routines)
     await screen.findByRole('link', { name: 'Rutina diciembre' })
     expect(container.querySelector('[aria-live="polite"]')?.textContent ?? '').toBe('')
+  })
+
+  describe('acciones de cada tarjeta', () => {
+    const QUESTION = '¿Eliminar «Rutina #3»? Vas a poder restaurarla desde Eliminadas.'
+
+    async function openConfirmation() {
+      const trigger = await screen.findByRole('button', { name: 'Eliminar Rutina #3' })
+      fireEvent.click(trigger)
+      return { trigger, confirmation: screen.getByRole('group', { name: QUESTION }) }
+    }
+
+    it('cada rutina ofrece modificarla, nombrándola y con el id escapado', async () => {
+      renderPage(async () => [...routines, { ...routines[1]!, id: 'r 4', name: 'Rutina #4' }])
+      const items = await screen.findAllByRole('listitem')
+      expect(within(items[0]!).getByRole('link', { name: 'Modificar Rutina diciembre' }).getAttribute('href')).toBe('/rutinas/r2/editar')
+      expect(within(items[3]!).getByRole('link', { name: 'Modificar Rutina #4' }).getAttribute('href')).toBe('/rutinas/r%204/editar')
+    })
+
+    it('ofrece eliminar las rutinas planificadas o finalizadas, pero no la activa', async () => {
+      renderPage(async () => routines)
+      const [active, planned, ended] = await screen.findAllByRole('listitem')
+      expect(within(active!).queryByRole('button', { name: /^Eliminar/ })).toBeNull()
+      expect(within(planned!).getByRole('button', { name: 'Eliminar Rutina #3' }).className).not.toContain('btn--primary')
+      expect(within(ended!).getByRole('button', { name: 'Eliminar Rutina noviembre' })).toBeDefined()
+    })
+
+    it('antes de eliminar pide confirmación con el foco adentro; cancelar no elimina y devuelve el foco', async () => {
+      const deleteRoutine = vi.fn(async () => {})
+      renderPage(async () => routines, undefined, deleteRoutine)
+      const { trigger, confirmation } = await openConfirmation()
+      expect(trigger.getAttribute('aria-expanded')).toBe('true')
+      expect(confirmation.contains(document.activeElement)).toBe(true)
+      fireEvent.click(within(confirmation).getByRole('button', { name: 'Cancelar' }))
+      expect(screen.queryByRole('group', { name: QUESTION })).toBeNull()
+      expect(document.activeElement).toBe(trigger)
+      expect(deleteRoutine).not.toHaveBeenCalled()
+    })
+
+    it('al confirmar la elimina, la saca de la lista, lo anuncia y lleva el foco al título', async () => {
+      const deleteRoutine = vi.fn(async () => {})
+      renderPage(async () => routines, undefined, deleteRoutine)
+      const { confirmation } = await openConfirmation()
+      fireEvent.click(within(confirmation).getByRole('button', { name: 'Sí, eliminar' }))
+      const notice = await screen.findByText('«Rutina #3» eliminada. Podés restaurarla desde Eliminadas.')
+      expect(notice.getAttribute('aria-live')).toBe('polite')
+      expect(deleteRoutine).toHaveBeenCalledWith('r3')
+      expect(deleteRoutine).toHaveBeenCalledTimes(1)
+      expect(screen.getAllByRole('listitem').map((li) => within(li).getByRole('heading').textContent)).toEqual([
+        'Rutina diciembre',
+        'Rutina noviembre',
+      ])
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Mis rutinas' }))
+    })
+
+    it('si elimina la única rutina, muestra que no hay rutinas', async () => {
+      renderPage(async () => [routines[1]!])
+      const { confirmation } = await openConfirmation()
+      fireEvent.click(within(confirmation).getByRole('button', { name: 'Sí, eliminar' }))
+      expect(await screen.findByText('Todavía no tenés rutinas.')).toBeDefined()
+      expect(screen.queryAllByRole('listitem')).toHaveLength(0)
+    })
+
+    it('si no se puede eliminar, lo avisa, la rutina queda y se puede reintentar', async () => {
+      const deleteRoutine = vi.fn(async () => Promise.reject(new Error('red')))
+      renderPage(async () => routines, undefined, deleteRoutine)
+      const { confirmation } = await openConfirmation()
+      fireEvent.click(within(confirmation).getByRole('button', { name: 'Sí, eliminar' }))
+      expect((await screen.findByRole('alert')).textContent).toBe('No se pudo eliminar la rutina. Probá de nuevo.')
+      expect(screen.getAllByRole('listitem')).toHaveLength(3)
+      fireEvent.click(within(confirmation).getByRole('button', { name: 'Sí, eliminar' }))
+      expect(deleteRoutine).toHaveBeenCalledTimes(2)
+    })
+
+    it('no tiene problemas de accesibilidad (axe) con la confirmación abierta', async () => {
+      const { container } = renderPage(async () => routines)
+      await openConfirmation()
+      const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } }) // jsdom no calcula estilos
+      expect(result.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([])
+    })
   })
 })
