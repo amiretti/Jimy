@@ -284,6 +284,33 @@ describe('createSupabaseRoutines', () => {
     expect(calls).toContainEqual(['is', 'deleted_at', null])
   })
 
+  it('eliminar y restaurar los hace la base, por id', async () => {
+    const rpc = vi.fn(async () => ({ data: null, error: null }))
+    const routines = createSupabaseRoutines({ rpc } as unknown as SupabaseClient)
+
+    await routines.delete('r1')
+    expect(rpc).toHaveBeenLastCalledWith('delete_routine', { p_routine_id: 'r1' })
+    await routines.restore('r1')
+    expect(rpc).toHaveBeenLastCalledWith('restore_routine', { p_routine_id: 'r1' })
+  })
+
+  it('si la base rechaza eliminar (por ejemplo, la activa), el error sube', async () => {
+    const rpc = vi.fn(async () => ({ data: null, error: { code: '23514', message: 'la rutina activa no se puede eliminar' } }))
+    await expect(createSupabaseRoutines({ rpc } as unknown as SupabaseClient).delete('r1')).rejects.toThrow()
+  })
+
+  it('las eliminadas traen solo las que tienen fecha de eliminación, sin días ni ítems archivados', async () => {
+    const { db, calls } = fakeQuery({ data: [{ ...row, deleted_at: '2026-12-16T12:00:00+00:00' }], error: null })
+    const deleted = await createSupabaseRoutines(db).listDeleted()
+
+    expect(calls).toContainEqual(['from', 'routines'])
+    expect(calls).toContainEqual(['not', 'deleted_at', 'is', null])
+    expect(calls).not.toContainEqual(['is', 'deleted_at', null])
+    expect(calls).toContainEqual(['is', 'routine_days.archived_at', null])
+    expect(calls).toContainEqual(['is', 'routine_days.routine_items.archived_at', null])
+    expect(deleted.map((r) => [r.name, r.deletedAt])).toEqual([['Rutina #1', '2026-12-16T12:00:00+00:00']])
+  })
+
   it('el detalle devuelve null sin consultar si el id no es un UUID', async () => {
     // Postgres rechaza un id mal formado con un error; para la app es una rutina que no existe.
     const { db, calls } = fakeQuery({ data: null, error: { code: '22P02', message: 'invalid input syntax for type uuid' } })
@@ -313,7 +340,7 @@ function fakeQuery(result: { data: unknown; error: { code: string; message: stri
   const builder: Record<string, unknown> = {
     then: (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve),
   }
-  for (const method of ['select', 'eq', 'is', 'order', 'returns', 'maybeSingle', 'single']) {
+  for (const method of ['select', 'eq', 'is', 'not', 'order', 'returns', 'maybeSingle', 'single']) {
     builder[method] = (...args: unknown[]) => {
       calls.push([method, ...args])
       return builder

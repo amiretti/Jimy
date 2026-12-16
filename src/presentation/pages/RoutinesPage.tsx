@@ -1,10 +1,19 @@
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useServices } from '../hooks/services'
 import { useAsync } from '../hooks/use-async'
 import { RoutineMeta, RoutineStatusBadge } from '../components/RoutineInfo'
 import { CardSkeleton, Loading } from '../components/Skeleton'
 
 const NEW_ROUTINE = '/rutinas/nueva'
+
+/** Clave del `state` de la navegación con el aviso que se anuncia al llegar (por ejemplo, "Rutina eliminada."). */
+export const ROUTINES_NOTICE = 'notice'
+
+function noticeFrom(state: unknown): string {
+  const notice = (state as Record<string, unknown> | null)?.[ROUTINES_NOTICE]
+  return typeof notice === 'string' ? notice : ''
+}
 
 /**
  * Mis rutinas: la activa primero y distinguida con texto, no solo con color.
@@ -14,6 +23,14 @@ export function RoutinesPage() {
   const { routines } = useServices()
   const state = useAsync(routines.listRoutines)
   const empty = state.status === 'ready' && state.value.length === 0
+  const location = useLocation()
+  const navigate = useNavigate()
+  // El aviso se lee una vez al llegar y se saca del historial, para que recargar o volver no lo repita.
+  const [notice] = useState(() => noticeFrom(location.state))
+  const hasHistoryState = location.state != null
+  useEffect(() => {
+    if (hasHistoryState) navigate(location.pathname, { replace: true, state: null })
+  }, [hasHistoryState, location.pathname, navigate])
 
   return (
     <main className="page">
@@ -25,6 +42,10 @@ export function RoutinesPage() {
           </Link>
         )}
       </div>
+      {/* La región existe desde el principio y el texto entra cuando termina la carga, para que se anuncie. */}
+      <p className="notice" aria-live="polite">
+        {state.status === 'loading' ? '' : notice}
+      </p>
       {state.status === 'loading' && (
         <Loading label="Cargando rutinas…">
           <div className="items">
