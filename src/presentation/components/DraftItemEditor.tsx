@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { formatPrescription, type LoadType, type Range } from '@domain/routine/routine'
 import type { DraftItem, PrescriptionError, PrescriptionErrors } from '@domain/routine/routine-draft'
 
@@ -85,6 +85,63 @@ export function DraftItemEditor({
         </MoveButtons>
       </div>
       {open && <PrescriptionFields id={fieldsId} item={item} errors={errors ?? {}} onChange={onChange} />}
+    </li>
+  )
+}
+
+interface DraftNoteRowProps {
+  readonly item: DraftItem
+  /** Nombre del día, para distinguir sus campos y botones. */
+  readonly dayName: string
+  /** Sin texto: se muestra desde el primer intento de guardar y se recalcula con cada cambio. */
+  readonly error?: 'required'
+  /** Si recibe el foco al aparecer: la nota recién agregada, para escribirla. */
+  readonly focusOnMount: boolean
+  readonly canMoveUp: boolean
+  readonly canMoveDown: boolean
+  readonly onChange: (item: DraftItem) => void
+  /** Sube (-1) o baja (1) la nota dentro de su día. */
+  readonly onMove: (delta: -1 | 1) => void
+  readonly onRemove: () => void
+}
+
+/** Una nota del profe ("elongar"): su texto se edita, y se mueve y se quita como un ejercicio. No tiene prescripción. */
+export function DraftNoteRow({ item, dayName, error, focusOnMount, canMoveUp, canMoveDown, onChange, onMove, onRemove }: DraftNoteRowProps) {
+  const inputId = useId()
+  const errorId = `${inputId}-error`
+  const inputRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (focusOnMount) inputRef.current?.focus()
+  }, [focusOnMount])
+  const subject = `la nota ${item.name.trim() || 'vacía'} del día ${dayName}`
+
+  return (
+    <li className="draft-item">
+      <div className="draft-item__header draft-item__header--note">
+        <div className="form__row draft-note">
+          <label htmlFor={inputId}>
+            Nota <span className="visually-hidden">del día {dayName}</span>
+          </label>
+          <input
+            ref={inputRef}
+            id={inputId}
+            value={item.name}
+            autoComplete="off"
+            onChange={(e) => onChange({ ...item, name: e.target.value })}
+            {...(error && invalidProps(errorId))}
+          />
+        </div>
+        <MoveButtons subject={subject} canMoveUp={canMoveUp} canMoveDown={canMoveDown} onMove={onMove}>
+          <button type="button" className="btn btn--ghost draft-item__remove" onClick={onRemove}>
+            Quitar <span className="visually-hidden">{subject}</span>
+          </button>
+        </MoveButtons>
+      </div>
+      {error && (
+        <p id={errorId} className="field-error">
+          Escribí la nota o quitala.
+        </p>
+      )}
     </li>
   )
 }
@@ -309,7 +366,7 @@ const prescription = ({ warmup, ...item }: DraftItem) =>
     id: item.exerciseId ?? '',
     position: 0,
     kind: 'exercise',
-    perSide: false,
+    perSide: item.perSide ?? false,
   })
 
 const blankToUndefined = (text: string) => (text.trim() === '' ? undefined : text)
