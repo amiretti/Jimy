@@ -89,10 +89,11 @@ export function sortRoutines<T extends Pick<Routine, 'active' | 'startedOn' | 'e
 
 /**
  * Orden de Eliminadas: de la eliminada más recientemente a la más vieja.
- * Las fechas vienen en ISO con el mismo huso, así que se comparan como texto.
+ * Se compara el momento real (no el texto), así no importa el huso con el que venga cada fecha.
  */
 export function sortDeletedRoutines<T extends Pick<Routine, 'deletedAt' | 'number'>>(routines: readonly T[]): T[] {
-  return [...routines].sort((a, b) => (b.deletedAt ?? '').localeCompare(a.deletedAt ?? '') || b.number - a.number)
+  const at = (r: T) => (r.deletedAt ? Date.parse(r.deletedAt) : 0)
+  return [...routines].sort((a, b) => at(b) - at(a) || b.number - a.number)
 }
 
 /** Sugiere el día que sigue al último entrenado (A → B → C → A). */

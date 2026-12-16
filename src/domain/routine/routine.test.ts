@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { routineStatus, sortRoutines, type Routine } from './routine'
+import { routineStatus, sortDeletedRoutines, sortRoutines, type Routine } from './routine'
 
 const routine = (over: Partial<Routine>): Routine => ({
   id: `r${over.number ?? 1}`,
@@ -40,5 +40,21 @@ describe('sortRoutines', () => {
     const list = [routine({ number: 1 }), routine({ number: 2 })]
     sortRoutines(list)
     expect(list.map((r) => r.number)).toEqual([1, 2])
+  })
+})
+
+describe('sortDeletedRoutines', () => {
+  it('ordena por el momento real de eliminación aunque las fechas vengan con distinto huso', () => {
+    const routines = [
+      { number: 1, deletedAt: '2026-12-16T10:00:00+00:00' },
+      { number: 2, deletedAt: '2026-12-16T08:00:00-03:00' }, // 11:00 UTC: la más reciente
+      { number: 3, deletedAt: '2026-12-15T23:00:00+00:00' },
+    ]
+    expect(sortDeletedRoutines(routines).map((r) => r.number)).toEqual([2, 1, 3])
+  })
+
+  it('a igual momento, la de número más alto primero', () => {
+    const at = '2026-12-16T10:00:00+00:00'
+    expect(sortDeletedRoutines([{ number: 1, deletedAt: at }, { number: 4, deletedAt: at }]).map((r) => r.number)).toEqual([4, 1])
   })
 })
