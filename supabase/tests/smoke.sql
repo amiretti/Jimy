@@ -19,6 +19,7 @@ grant execute on all functions in schema auth to authenticated;
 \ir ../migrations/20261213211500_routine_model.sql
 \ir ../migrations/20261214140000_create_routine.sql
 \ir ../migrations/20261215120000_update_routine.sql
+\ir ../migrations/20261216120000_delete_routine.sql
 
 grant execute on all functions in schema public to authenticated;
 -- En Supabase, authenticated ya tiene acceso a extensions.
@@ -424,6 +425,130 @@ begin
   raise notice 'editar rutina: OK';
 end $$;
 
+-- Eliminar una rutina (#7): delete lógico, sin borrar historial, y papelera para restaurar.
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+do $$
+declare
+  r_ended uuid; r_plan uuid; r_active uuid; r_foreign uuid; r_id uuid;
+  ended_row jsonb; plan_row jsonb; history text; routines_before text; snap text; n int;
+  -- Everything a delete must keep: sessions, series, marks, days and items (the user's rows, RLS applies).
+  history_sql constant text := $q$
+    select md5(concat_ws('|',
+      (select string_agg(to_jsonb(t)::text, ',' order by to_jsonb(t)::text) from sessions t),
+      (select string_agg(to_jsonb(t)::text, ',' order by to_jsonb(t)::text) from set_logs t),
+      (select string_agg(to_jsonb(t)::text, ',' order by to_jsonb(t)::text) from session_items t),
+      (select string_agg(to_jsonb(t)::text, ',' order by to_jsonb(t)::text) from routine_days t),
+      (select string_agg(to_jsonb(t)::text, ',' order by to_jsonb(t)::text) from routine_items t)))
+  $q$;
+  routines_sql constant text := $q$
+    select md5(string_agg(to_jsonb(t)::text, ',' order by t.id)) from routines t
+  $q$;
+begin
+  perform set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+  select id into r_foreign from routines where name = 'Hipertrofia';
+  perform set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+  select id into r_ended from routines where name = 'Rutina noviembre 2026';
+  select id into r_plan from routines where name = 'Rutina #3';
+  select id into r_active from routines where active;
+  assert r_foreign is not null and r_active is not null, 'eliminar: faltan datos';
+  assert (select ended_on is not null and not active from routines where id = r_ended)
+     and (select started_on is null from routines where id = r_plan), 'eliminar: faltan una rutina terminada y una planificada';
+  assert exists (select 1 from sessions s join routine_days d on d.id = s.routine_day_id
+                 join set_logs l on l.session_id = s.id where d.routine_id = r_ended), 'eliminar: la rutina terminada no tiene historial';
+  select to_jsonb(t) into ended_row from routines t where id = r_ended;
+  select to_jsonb(t) into plan_row from routines t where id = r_plan;
+
+  -- Deleting a planned or an ended routine only sets deleted_at: no row is deleted.
+  execute history_sql into history;
+  perform delete_routine(r_plan);
+  perform delete_routine(r_ended);
+  assert (select deleted_at is not null and to_jsonb(t) - 'deleted_at' = plan_row - 'deleted_at' from routines t where id = r_plan),
+    'delete_routine: la planificada queda eliminada y sin otros cambios';
+  assert (select deleted_at is not null and to_jsonb(t) - 'deleted_at' = ended_row - 'deleted_at' from routines t where id = r_ended),
+    'delete_routine: la terminada queda eliminada y sin otros cambios';
+  execute history_sql into snap;
+  assert snap = history, 'delete_routine: las sesiones, series, marcas, días e ítems se conservan';
+  assert not exists (select 1 from routines where deleted_at is null and id in (r_plan, r_ended)),
+    'delete_routine: las eliminadas no aparecen en el listado';
+  assert (select count(*) from routines where deleted_at is not null) = 2, 'delete_routine: elimina solo esas dos';
+
+  -- Rejected: the active routine (check_violation), an already deleted or missing one (no_data_found). Nothing changes.
+  execute routines_sql into routines_before;
+  begin
+    perform delete_routine(r_active);
+    raise exception 'delete_routine: eliminó la rutina activa';
+  exception when check_violation then null;
+  end;
+  foreach r_id in array array[r_plan, gen_random_uuid(), r_foreign] loop
+    begin
+      perform delete_routine(r_id);
+      raise exception 'delete_routine: eliminó una rutina eliminada, inexistente o ajena: %', r_id;
+    exception when no_data_found then null;
+    end;
+  end loop;
+  -- activate_routine rejects a deleted, missing or foreign routine before ending the active one.
+  foreach r_id in array array[r_ended, gen_random_uuid(), r_foreign] loop
+    begin
+      perform activate_routine(r_id, '2026-12-30');
+      raise exception 'activate_routine: activó una rutina eliminada, inexistente o ajena: %', r_id;
+    exception when no_data_found then null;
+    end;
+  end loop;
+  assert (select active and ended_on is null from routines where id = r_active),
+    'activate_routine: la activa sigue activa y sin fecha de fin';
+  execute routines_sql into snap;
+  assert snap = routines_before, 'eliminar: un delete o una activación rechazados no cambian nada';
+
+  -- User 2 cannot delete or restore user 1's routines (no_data_found, as if they did not exist).
+  perform set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+  select count(*) into n from routines where deleted_at is not null;
+  begin
+    perform delete_routine(r_active);
+    raise exception 'delete_routine: el usuario 2 eliminó una rutina ajena';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform restore_routine(r_ended);
+    raise exception 'restore_routine: el usuario 2 restauró una rutina ajena';
+  exception when no_data_found then null;
+  end;
+  assert (select count(*) from routines where deleted_at is not null) = n, 'eliminar: el usuario 2 no cambió sus rutinas';
+  perform set_config('request.jwt.claim.sub', '', false);
+  begin
+    perform delete_routine(r_active);
+    raise exception 'delete_routine: funcionó sin usuario';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform restore_routine(r_ended);
+    raise exception 'restore_routine: funcionó sin usuario';
+  exception when insufficient_privilege then null;
+  end;
+  perform set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+  execute routines_sql into snap;
+  assert snap = routines_before, 'eliminar: otro usuario o sin usuario no cambian nada';
+
+  -- Restoring brings it back as it was: not active, same dates.
+  perform restore_routine(r_ended);
+  assert (select to_jsonb(t) = ended_row from routines t where id = r_ended),
+    'restore_routine: vuelve como estaba (sin deleted_at, no activa, mismas fechas)';
+  assert exists (select 1 from routines where deleted_at is null and id = r_ended), 'restore_routine: vuelve al listado';
+  foreach r_id in array array[r_ended, gen_random_uuid()] loop
+    begin
+      perform restore_routine(r_id);
+      raise exception 'restore_routine: restauró una rutina no eliminada o inexistente: %', r_id;
+    exception when no_data_found then null;
+    end;
+  end loop;
+  -- A restored routine can be activated again.
+  perform activate_routine(r_ended, '2026-12-30');
+  assert (select active and ended_on is null from routines where id = r_ended)
+     and (select (active, ended_on) = (false, date '2026-12-30') from routines where id = r_active),
+    'activate_routine: una rutina restaurada se puede activar';
+  perform activate_routine(r_active, '2026-12-30');
+  raise notice 'eliminar rutina: OK';
+end $$;
+
 select set_config('request.jwt.claims', '{"app_metadata":{"role":"admin"}}', false);
 do $$ begin
   insert into exercises (name, slug) values ('Prueba admin', 'prueba-admin');
@@ -453,6 +578,16 @@ do $$ begin
   begin
     perform update_routine(gen_random_uuid(), '{}');
     raise exception 'anon: pudo llamar a update_routine';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform delete_routine(gen_random_uuid());
+    raise exception 'anon: pudo llamar a delete_routine';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform restore_routine(gen_random_uuid());
+    raise exception 'anon: pudo llamar a restore_routine';
   exception when insufficient_privilege then null;
   end;
   raise notice 'anon (keepalive): OK';
