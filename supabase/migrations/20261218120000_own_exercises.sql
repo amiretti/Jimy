@@ -96,16 +96,18 @@ $$;
 -- hex characters. Catalog slugs never carry that suffix, so a user slug does not take one the catalog may need, and two
 -- exercises with the same name get different slugs. Other users' slugs are invisible under RLS, so a clash is detected by
 -- the unique constraint and retried with a new suffix.
+-- It returns the stored row, so the client needs no second read: a read that failed after the create committed would
+-- report an error for an exercise that exists, and a retry would duplicate it.
 -- Errors: insufficient_privilege (no user), not_null_violation (blank name). A malformed value (an unknown load type,
 -- muscle groups that are not an array of text) raises the usual cast errors (22P02, 22023, ...).
 create function create_exercise(p_exercise jsonb)
-returns uuid
+returns exercises
 language plpgsql security invoker set search_path = public, extensions as $$
 declare
   v_name text := trim(p_exercise->>'name');
   v_base text;
   v_muscle_groups text[];
-  v_id uuid;
+  v_row exercises;
   v_attempt int := 0;
 begin
   if auth.uid() is null then
@@ -137,8 +139,8 @@ begin
         null,
         null
       )
-      returning id into v_id;
-      return v_id;
+      returning * into v_row;
+      return v_row;
     exception when unique_violation then
       v_attempt := v_attempt + 1;
       if v_attempt >= 3 then

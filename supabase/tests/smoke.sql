@@ -557,7 +557,7 @@ declare
   u1 constant uuid := '11111111-1111-1111-1111-111111111111';
   u2 constant uuid := '22222222-2222-2222-2222-222222222222';
   exercises_sql constant text := 'select md5(coalesce(string_agg(to_jsonb(e)::text, '','' order by id), '''')) from exercises e';
-  mine uuid; twin uuid; r uuid; n int; stmt text; payload jsonb; before text; snap text;
+  mine uuid; twin uuid; created exercises; r uuid; n int; stmt text; payload jsonb; before text; snap text;
   s1 uuid; s2 uuid; day2 uuid; item2 uuid; ghost uuid := gen_random_uuid(); mine_slug text; msg_hidden text; msg_missing text;
   user2_sql constant text := 'select md5(coalesce((select string_agg(to_jsonb(l)::text, '','' order by id) from set_logs l), '''')
     || coalesce((select string_agg(to_jsonb(i)::text, '','' order by id) from routine_items i), ''''))';
@@ -567,15 +567,19 @@ begin
     'ejercicios propios: el catálogo existente quedó publicado';
 
   -- Create: the RPC forces source, author and unpublished, and cleans the fields.
-  mine := create_exercise(jsonb_build_object('name', '  Remo Zeta en máquina ', 'muscle_groups',
+  created := create_exercise(jsonb_build_object('name', '  Remo Zeta en máquina ', 'muscle_groups',
     jsonb_build_array(' espalda ', '  ', 'bíceps'), 'equipment', ' máquina ', 'default_load_type', 'band'));
+  mine := created.id;
+  -- It returns the stored row, so the app does not need a second read (which could fail after the create committed).
+  assert (select to_jsonb(e) from exercises e where e.id = mine) = to_jsonb(created),
+    'create_exercise: devuelve el ejercicio tal como quedó guardado';
   assert (select (name, muscle_groups, equipment, default_load_type, source, created_by, published_at, deleted_at)
                  is not distinct from ('Remo Zeta en máquina', array['espalda', 'bíceps'], 'máquina', 'band'::load_type,
                                        'user', u1, null::timestamptz, null::timestamptz)
           from exercises where id = mine), 'create_exercise: guarda el ejercicio del usuario, limpio y sin publicar';
   assert (select slug ~ '^remo-zeta-en-maquina-u-[0-9a-f]{8}$' from exercises where id = mine),
     'create_exercise: el slug sale del nombre, sin tildes, con un sufijo único';
-  twin := create_exercise(jsonb_build_object('name', 'Remo Zeta en máquina', 'equipment', '  '));
+  twin := (create_exercise(jsonb_build_object('name', 'Remo Zeta en máquina', 'equipment', '  '))).id;
   assert (select (muscle_groups, equipment, default_load_type) is not distinct from ('{}'::text[], null::text, 'kg'::load_type)
           from exercises where id = twin), 'create_exercise: sin grupos, sin equipamiento y con carga en kg por defecto';
   assert (select count(distinct slug) from exercises where id in (mine, twin)) = 2,
