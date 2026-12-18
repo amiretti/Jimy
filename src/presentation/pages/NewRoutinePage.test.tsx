@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import axe from 'axe-core'
 import type { Routine } from '@domain/routine/routine'
 import { newRoutineDraft, type RoutineDraft } from '@domain/routine/routine-draft'
-import type { Exercise } from '@domain/catalog/exercise'
+import type { Exercise, ExerciseDraft } from '@domain/catalog/exercise'
 import { InvalidRoutineDraftError, createRoutineUseCases } from '@application/use-cases/routine-use-cases'
 import type { RoutineRepository } from '@application/ports/ports'
 import { ServicesProvider, type Services } from '../hooks/services'
@@ -49,6 +50,8 @@ interface Options {
   readonly draft?: () => Promise<RoutineDraft>
   readonly create?: (draft: RoutineDraft) => Promise<string>
   readonly search?: (query: string) => Promise<Exercise[]>
+  /** Alta de un ejercicio propio en el catálogo (recibe el borrador ya validado y limpio). */
+  readonly createInCatalog?: (draft: ExerciseDraft) => Promise<Exercise>
   /** Ruta inicial, por ejemplo con `?desde=<id>`. */
   readonly entry?: string
   /** Rutina que devuelve el repositorio: con ella se usa el caso de uso real para armar el borrador. */
@@ -79,6 +82,7 @@ function renderPage({
   draft = async () => withExercise(newRoutineDraft(4, TODAY)),
   create = async () => 'r9',
   search = searchCatalog,
+  createInCatalog = () => Promise.reject(new Error('sin uso en este test')),
   entry = '/rutinas/nueva',
   source,
 }: Options = {}) {
@@ -91,7 +95,7 @@ function renderPage({
       return create(d)
     },
   } as unknown as RoutineRepository
-  const useCases = createRoutineUseCases({ routines: repo, catalog: { search, create: () => Promise.reject(new Error('sin uso en este test')) }, today: () => TODAY })
+  const useCases = createRoutineUseCases({ routines: repo, catalog: { search, create: createInCatalog }, today: () => TODAY })
   const routines = source ? useCases : { ...useCases, newRoutineDraft: draft }
   render(
     <ServicesProvider services={{ routines } as unknown as Services}>
@@ -824,6 +828,140 @@ describe('NewRoutinePage', () => {
       save()
       expect(await screen.findByText('Detalle de la rutina')).toBeDefined()
       expect(saved[0]!.days.map((day) => day.items.length)).toEqual([0, 0, 1])
+    })
+  })
+
+  describe('crear un ejercicio desde el buscador', () => {
+    const search = (day: string) => screen.getByRole('searchbox', { name: `Buscar ejercicio para el día ${day}` }) as HTMLInputElement
+    const createOption = (text: string) => screen.queryByRole('button', { name: `Crear «${text}» como ejercicio nuevo para el día A` })
+    const nameField = () => screen.getByRole('textbox', { name: 'Nombre del ejercicio nuevo' }) as HTMLInputElement
+    const GIRONDA: Exercise = { ...exercise('u1', 'Remo Gironda', 'kg'), muscleGroups: ['espalda'] }
+
+    async function openForm(text = 'remo gironda') {
+      searchIn('A', text)
+      fireEvent.click(await screen.findByRole('button', { name: `Crear «${text.trim()}» como ejercicio nuevo para el día A` }))
+    }
+
+    it('ofrece crear el ejercicio con el texto buscado, después de los resultados o solo si no hay', async () => {
+      renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      searchIn('A', ' press ')
+      await screen.findByText('2 ejercicios encontrados.')
+      const results = within(screen.getByRole('list', { name: 'Resultados para el día A' })).getAllByRole('button')
+      expect(results.map((button) => button.textContent)).toEqual([
+        'Agregar Press de banco plano al día A',
+        'Agregar Press inclinado con mancuernas al día A',
+        'Crear «press» como ejercicio nuevo para el día A',
+      ])
+      searchIn('A', 'remo gironda')
+      await screen.findByText('No encontramos ejercicios con «remo gironda».')
+      expect(createOption('remo gironda')).not.toBeNull()
+    })
+
+    it('lo ofrece aunque un resultado se llame igual, para crear una variante propia', async () => {
+      renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      searchIn('A', 'PLANCHA')
+      await screen.findByText('1 ejercicio encontrado.')
+      expect(createOption('PLANCHA')).not.toBeNull()
+    })
+
+    it('no lo ofrece mientras busca ni con el buscador vacío', async () => {
+      renderPage({ draft: blank, search: never })
+      await screen.findByLabelText('Nombre')
+      searchIn('A', 'remo')
+      await new Promise((resolve) => setTimeout(resolve, 400))
+      expect(screen.getByText('Buscando…')).toBeDefined()
+      expect(screen.queryByRole('button', { name: /^Crear «/ })).toBeNull()
+      searchIn('A', '   ')
+      expect(screen.queryByRole('button', { name: /^Crear «/ })).toBeNull()
+    })
+
+    it('abre el formulario en el lugar, con el texto buscado como nombre y el foco en el nombre', async () => {
+      renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await openForm()
+      expect(screen.getByRole('group', { name: 'Nuevo ejercicio para el día A' })).toBeDefined()
+      expect(nameField().value).toBe('remo gironda')
+      expect(document.activeElement).toBe(nameField())
+      // Mientras se crea, los resultados no compiten con el formulario.
+      expect(screen.queryByRole('list', { name: 'Resultados para el día A' })).toBeNull()
+    })
+
+    it('"Cancelar" y Escape cierran el formulario y devuelven el foco al buscador con el texto', async () => {
+      renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await openForm()
+      fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+      expect(screen.queryByRole('group', { name: /^Nuevo ejercicio/ })).toBeNull()
+      expect(document.activeElement).toBe(search('A'))
+      expect(search('A').value).toBe('remo gironda')
+
+      fireEvent.click(screen.getByRole('button', { name: /^Crear «remo gironda»/ }))
+      fireEvent.keyDown(nameField(), { key: 'Escape' })
+      expect(screen.queryByRole('group', { name: /^Nuevo ejercicio/ })).toBeNull()
+      expect(document.activeElement).toBe(search('A'))
+    })
+
+    it('"Crear y agregar" crea el ejercicio, lo agrega al día con su carga por defecto, limpia el buscador y lo anuncia', async () => {
+      const createInCatalog = vi.fn(async (): Promise<Exercise> => GIRONDA)
+      const saved = renderPage({ draft: blank, createInCatalog })
+      await screen.findByLabelText('Nombre')
+      await openForm('remo gironda')
+      fireEvent.change(nameField(), { target: { value: ' Remo Gironda ' } })
+      fireEvent.change(screen.getByRole('textbox', { name: /^Grupos musculares/ }), { target: { value: 'espalda, , Espalda' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Crear y agregar' }))
+
+      const dayA = await screen.findByRole('list', { name: 'Ejercicios del día A' })
+      expect(within(dayA).getByRole('listitem').textContent).toContain('Remo Gironda')
+      expect(createInCatalog).toHaveBeenCalledWith({ name: 'Remo Gironda', muscleGroups: ['espalda'], equipment: '', defaultLoadType: 'kg' })
+      expect(screen.queryByRole('group', { name: /^Nuevo ejercicio/ })).toBeNull()
+      expect(search('A').value).toBe('')
+      expect(document.activeElement).toBe(search('A'))
+      expect(screen.getByText('Ejercicio creado y agregado.').getAttribute('role')).toBe('status')
+      expect(await savedItems(saved)).toEqual([{ exerciseId: 'u1', name: 'Remo Gironda', load: { type: 'kg' } }])
+    })
+
+    it('sin nombre, el error aparece junto al nombre, lo enfoca y no crea nada', async () => {
+      const createInCatalog = vi.fn(async () => GIRONDA)
+      renderPage({ draft: blank, createInCatalog })
+      await screen.findByLabelText('Nombre')
+      await openForm()
+      fireEvent.change(nameField(), { target: { value: '   ' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Crear y agregar' }))
+      const error = await screen.findByText('Poné un nombre.')
+      expect(nameField().getAttribute('aria-describedby')).toBe(error.id)
+      expect(document.activeElement).toBe(nameField())
+      expect(createInCatalog).not.toHaveBeenCalled()
+    })
+
+    it('si falla al crear lo avisa y deja el formulario abierto', async () => {
+      renderPage({ draft: blank, createInCatalog: () => Promise.reject(new Error('sin conexión')) })
+      await screen.findByLabelText('Nombre')
+      await openForm()
+      fireEvent.click(screen.getByRole('button', { name: 'Crear y agregar' }))
+      expect((await screen.findByRole('alert')).textContent).toBe('No se pudo crear el ejercicio. Probá de nuevo.')
+      expect(nameField().value).toBe('remo gironda')
+    })
+
+    it('Enter en los campos del ejercicio nuevo no guarda la rutina', async () => {
+      const saved = renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await openForm()
+      for (const field of [nameField(), screen.getByRole('textbox', { name: /^Grupos musculares/ }), screen.getByRole('textbox', { name: /^Equipamiento/ })]) {
+        const enter = createEvent.keyDown(field, { key: 'Enter' })
+        fireEvent(field, enter)
+        expect(enter.defaultPrevented).toBe(true)
+      }
+      expect(saved).toEqual([])
+    })
+
+    it('pasa axe con el formulario abierto', async () => {
+      renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await openForm()
+      const result = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } }) // jsdom no calcula estilos
+      expect(result.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([])
     })
   })
 

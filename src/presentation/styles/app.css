@@ -739,6 +739,33 @@ h3 {
   min-height: var(--touch-target);
   text-align: left;
 }
+/* Crear el ejercicio buscado: secundaria frente a los resultados, con borde punteado y sin relleno */
+.exercise-search__create {
+  border-style: dashed;
+  background: transparent;
+}
+/* Ejercicio nuevo en el lugar, dentro del buscador del día */
+.new-exercise {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius);
+}
+.new-exercise__title {
+  margin: 0;
+  font-weight: 700;
+}
+.new-exercise__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.new-exercise__actions .btn {
+  flex: 1 1 10rem;
+  min-height: var(--touch-target);
+}
 
 /* Métrica */
 .segmented {

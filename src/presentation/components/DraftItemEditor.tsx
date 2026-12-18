@@ -1,14 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { formatPrescription, type LoadType, type Range } from '@domain/routine/routine'
 import type { DraftItem, PrescriptionError, PrescriptionErrors } from '@domain/routine/routine-draft'
-
-const LOAD_TYPES = {
-  kg: 'Kilos',
-  band: 'Banda',
-  bodyweight: 'Peso corporal',
-  time: 'Tiempo',
-  none: 'Sin carga',
-} as const satisfies Record<LoadType, string>
+import { LOAD_TYPE_LABELS } from './format'
 
 
 const ERROR_MESSAGES = {
@@ -289,7 +282,7 @@ function PrescriptionFields({ id, item, errors, onChange }: PrescriptionFieldsPr
           // Sin los campos de kilos a la vista, el error de la carga va junto al tipo.
           {...(errors.load && item.load.type !== 'kg' && invalidProps(`${id}-load-error`))}
         >
-          {Object.entries(LOAD_TYPES).map(([value, label]) => (
+          {Object.entries(LOAD_TYPE_LABELS).map(([value, label]) => (
             <option key={value} value={value}>
               {label}
             </option>
