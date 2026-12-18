@@ -8,6 +8,13 @@ import {
   type RoutineDraftErrors,
 } from '@domain/routine/routine-draft'
 import { draftForEdit, validateRoutineEdit, type RoutineEdit } from '@domain/routine/routine-edit'
+import {
+  normalizeExerciseDraft,
+  validateExerciseDraft,
+  type Exercise,
+  type ExerciseDraft,
+  type ExerciseDraftErrors,
+} from '@domain/catalog/exercise'
 import type { ExerciseCatalog, RoutineRepository } from '../ports/ports'
 
 export interface RoutineDeps {
@@ -22,6 +29,14 @@ export class InvalidRoutineDraftError extends Error {
   constructor(readonly errors: RoutineDraftErrors) {
     super('La rutina tiene datos inválidos.')
     this.name = 'InvalidRoutineDraftError'
+  }
+}
+
+/** El ejercicio no cumple las reglas para crearse; `errors` dice qué campo falla. */
+export class InvalidExerciseDraftError extends Error {
+  constructor(readonly errors: ExerciseDraftErrors) {
+    super('El ejercicio tiene datos inválidos.')
+    this.name = 'InvalidExerciseDraftError'
   }
 }
 
@@ -72,6 +87,14 @@ export function createRoutineUseCases({ routines, catalog, today }: RoutineDeps)
     searchExercises: async (query: string) => {
       const term = query.trim()
       return term === '' ? [] : catalog.search(term)
+    },
+
+    /** Crea un ejercicio propio desde el editor de rutinas: limpia los datos, los valida y lo devuelve creado. */
+    createExercise: async (draft: ExerciseDraft): Promise<Exercise> => {
+      const exercise = normalizeExerciseDraft(draft)
+      const errors = validateExerciseDraft(exercise)
+      if (hasErrors(errors)) throw new InvalidExerciseDraftError(errors)
+      return catalog.create(exercise)
     },
   }
 }

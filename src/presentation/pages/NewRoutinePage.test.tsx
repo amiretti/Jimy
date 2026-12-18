@@ -91,7 +91,7 @@ function renderPage({
       return create(d)
     },
   } as unknown as RoutineRepository
-  const useCases = createRoutineUseCases({ routines: repo, catalog: { search }, today: () => TODAY })
+  const useCases = createRoutineUseCases({ routines: repo, catalog: { search, create: () => Promise.reject(new Error('sin uso en este test')) }, today: () => TODAY })
   const routines = source ? useCases : { ...useCases, newRoutineDraft: draft }
   render(
     <ServicesProvider services={{ routines } as unknown as Services}>

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { createSupabaseRoutines } from './repositories'
-import type { RoutineRow } from './mappers'
+import { createSupabaseCatalog, createSupabaseRoutines } from './repositories'
+import type { ExerciseRow, RoutineRow } from './mappers'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -315,6 +315,73 @@ describe('createSupabaseRoutines', () => {
     // Postgres rechaza un id mal formado con un error; para la app es una rutina que no existe.
     const { db, calls } = fakeQuery({ data: null, error: { code: '22P02', message: 'invalid input syntax for type uuid' } })
     expect(await createSupabaseRoutines(db).get('abc')).toBeNull()
+    expect(calls).toEqual([])
+  })
+})
+
+describe('createSupabaseCatalog', () => {
+  const exercise: ExerciseRow = {
+    id: 'e9',
+    name: 'Remo con banda',
+    slug: 'remo-con-banda-u-0a1b2c3d',
+    aliases: [],
+    muscle_groups: ['espalda'],
+    equipment: null,
+    default_load_type: 'band',
+    instructions: null,
+  }
+
+  it('crear un ejercicio lo hace la base y después lee el ejercicio creado por su id', async () => {
+    const { db, calls } = fakeQuery({ data: exercise, error: null })
+    const rpc = vi.fn(async () => ({ data: 'e9', error: null }))
+    const created = await createSupabaseCatalog(Object.assign(db, { rpc })).create({
+      name: 'Remo con banda',
+      muscleGroups: ['espalda'],
+      equipment: 'banda',
+      defaultLoadType: 'band',
+    })
+
+    expect(rpc).toHaveBeenCalledWith('create_exercise', {
+      p_exercise: { name: 'Remo con banda', muscle_groups: ['espalda'], equipment: 'banda', default_load_type: 'band' },
+    })
+    expect(calls).toEqual([
+      ['from', 'exercises'],
+      ['select', 'id, name, slug, aliases, muscle_groups, equipment, default_load_type, instructions'],
+      ['eq', 'id', 'e9'],
+      ['single'],
+    ])
+    expect(created).toEqual({
+      id: 'e9',
+      name: 'Remo con banda',
+      slug: 'remo-con-banda-u-0a1b2c3d',
+      aliases: [],
+      muscleGroups: ['espalda'],
+      equipment: undefined,
+      defaultLoadType: 'band',
+      instructions: undefined,
+    })
+  })
+
+  it('sin equipamiento manda null', async () => {
+    const { db } = fakeQuery({ data: exercise, error: null })
+    const rpc = vi.fn(async () => ({ data: 'e9', error: null }))
+    await createSupabaseCatalog(Object.assign(db, { rpc })).create({
+      name: 'Remo con banda',
+      muscleGroups: [],
+      equipment: '',
+      defaultLoadType: 'kg',
+    })
+    expect(rpc).toHaveBeenCalledWith('create_exercise', {
+      p_exercise: { name: 'Remo con banda', muscle_groups: [], equipment: null, default_load_type: 'kg' },
+    })
+  })
+
+  it('si la base rechaza crear, el error sube y no lee nada', async () => {
+    const { db, calls } = fakeQuery({ data: exercise, error: null })
+    const rpc = vi.fn(async () => ({ data: null, error: { code: '23502', message: 'create_exercise: an exercise needs a name' } }))
+    await expect(
+      createSupabaseCatalog(Object.assign(db, { rpc })).create({ name: ' ', muscleGroups: [], equipment: '', defaultLoadType: 'kg' }),
+    ).rejects.toThrow('an exercise needs a name')
     expect(calls).toEqual([])
   })
 })

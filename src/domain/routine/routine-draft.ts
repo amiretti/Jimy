@@ -278,4 +278,5 @@ function dayLabelErrors(days: readonly DraftDay[]): Pick<RoutineDraftErrors, 'da
   return Object.keys(errors).length > 0 ? { dayLabels: errors } : {}
 }
 
-export const hasErrors = (errors: RoutineDraftErrors) => Object.keys(errors).length > 0
+/** Sirve para los errores de cualquier borrador (rutina, ejercicio): uno válido no trae ningún campo. */
+export const hasErrors = (errors: object) => Object.keys(errors).length > 0
