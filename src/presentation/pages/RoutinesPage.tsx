@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import type { Routine } from '@domain/routine/routine'
 import { useServices } from '../hooks/services'
 import { useAsync } from '../hooks/use-async'
 import { RoutineMeta, RoutineStatusBadge } from '../components/RoutineInfo'
 import { CardSkeleton, Loading } from '../components/Skeleton'
+import { DeleteRoutine } from '../components/DeleteRoutine'
 
 const NEW_ROUTINE = '/rutinas/nueva'
 const DELETED_ROUTINES = '/rutinas/eliminadas'
@@ -19,16 +21,21 @@ function noticeFrom(state: unknown): string {
 /**
  * Mis rutinas: la activa primero y distinguida con texto, no solo con color.
  * "Nueva rutina" va arriba; sin rutinas es la acción principal y queda junto al aviso.
+ * Cada tarjeta ofrece modificarla y, si no es la activa, eliminarla sin entrar al detalle.
  * Al pie, un link discreto a la papelera ("Eliminadas").
  */
 export function RoutinesPage() {
   const { routines } = useServices()
   const state = useAsync(routines.listRoutines)
-  const empty = state.status === 'ready' && state.value.length === 0
+  // Las que se eliminan desde la lista salen sin volver a pedir las rutinas.
+  const [deletedIds, setDeletedIds] = useState<readonly string[]>([])
+  const visible = state.status === 'ready' ? state.value.filter((r) => !deletedIds.includes(r.id)) : []
+  const empty = state.status === 'ready' && visible.length === 0
+  const title = useRef<HTMLHeadingElement>(null)
   const location = useLocation()
   const navigate = useNavigate()
   // El aviso se lee una vez al llegar y se saca del historial, para que recargar o volver no lo repita.
-  const [notice] = useState(() => noticeFrom(location.state))
+  const [notice, setNotice] = useState(() => noticeFrom(location.state))
   // Solo se saca el aviso: cualquier otro estado de la navegación queda como estaba.
   const hasNotice = noticeFrom(location.state) !== ''
   useEffect(() => {
@@ -38,10 +45,19 @@ export function RoutinesPage() {
     navigate(location.pathname, { replace: true, state: Object.keys(rest).length > 0 ? rest : null })
   }, [hasNotice, location.pathname, location.state, navigate])
 
+  // La tarjeta (y el foco que tenía) desaparece: el foco va al título y el aviso nombra la rutina.
+  function removeDeleted(routine: Routine) {
+    setDeletedIds((ids) => [...ids, routine.id])
+    setNotice(`«${routine.name}» eliminada. Podés restaurarla desde Eliminadas.`)
+    title.current?.focus()
+  }
+
   return (
     <main className="page">
       <div className="page__header">
-        <h1>Mis rutinas</h1>
+        <h1 ref={title} tabIndex={-1}>
+          Mis rutinas
+        </h1>
         {state.status !== 'loading' && !empty && (
           <Link to={NEW_ROUTINE} className="btn btn--secondary btn--link">
             Nueva rutina
@@ -73,9 +89,9 @@ export function RoutinesPage() {
           </Link>
         </div>
       )}
-      {state.status === 'ready' && state.value.length > 0 && (
+      {visible.length > 0 && (
         <ul className="items">
-          {state.value.map((routine) => (
+          {visible.map((routine) => (
             <li key={routine.id} className={`card routine-card${routine.active ? ' routine-card--active' : ''}`}>
               <div className="card__header">
                 <h2 className="card__title">
@@ -86,6 +102,24 @@ export function RoutinesPage() {
                 <RoutineStatusBadge routine={routine} />
               </div>
               <RoutineMeta routine={routine} />
+              <div className="routine-card__actions">
+                <Link to={`/rutinas/${encodeURIComponent(routine.id)}/editar`} className="btn btn--link routine-card__action">
+                  Modificar{' '}<span className="visually-hidden">{routine.name}</span>
+                </Link>
+                {!routine.active && (
+                  <DeleteRoutine
+                    routine={routine}
+                    onDeleted={() => removeDeleted(routine)}
+                    label={
+                      <>
+                        Eliminar{' '}<span className="visually-hidden">{routine.name}</span>
+                      </>
+                    }
+                    className="routine-card__delete"
+                    triggerClassName="btn btn--danger routine-card__action"
+                  />
+                )}
+              </div>
             </li>
           ))}
         </ul>

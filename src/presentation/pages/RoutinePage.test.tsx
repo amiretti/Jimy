@@ -45,17 +45,31 @@ function RoutinesProbe() {
   return <p data-testid="listado">{(state as { notice?: string } | null)?.notice ?? 'sin aviso'}</p>
 }
 
+/** La URL actual del detalle, para ver qué día queda guardado. */
+function SearchProbe() {
+  return <p data-testid="busqueda">{useLocation().search}</p>
+}
+
 function renderPage(
   getRoutine: (id: string) => Promise<Routine | null>,
   activateRoutine: (id: string) => Promise<Routine | null> = async () => null,
   deleteRoutine: (id: string) => Promise<void> = async () => {},
+  entry = '/rutinas/r1',
 ) {
   const services = { routines: { getRoutine, activateRoutine, deleteRoutine } } as unknown as Services
   return render(
     <ServicesProvider services={services}>
-      <MemoryRouter initialEntries={['/rutinas/r1']}>
+      <MemoryRouter initialEntries={[entry]}>
         <Routes>
-          <Route path="/rutinas/:routineId" element={<RoutinePage />} />
+          <Route
+            path="/rutinas/:routineId"
+            element={
+              <>
+                <RoutinePage />
+                <SearchProbe />
+              </>
+            }
+          />
           <Route path="/rutinas" element={<RoutinesProbe />} />
         </Routes>
       </MemoryRouter>
@@ -78,14 +92,92 @@ describe('RoutinePage', () => {
     expect(screen.getByText('23/11/26')).toBeDefined()
   })
 
-  it('muestra cada día con sus ejercicios y prescripción', async () => {
-    renderPage(async () => routine)
-    const dayA = await screen.findByRole('region', { name: 'Día A' })
-    const items = within(dayA).getAllByRole('listitem')
-    expect(items[0]!.textContent).toContain('Cuádriceps')
-    expect(items[0]!.textContent).toContain('4×10-13×25-65 kg')
-    expect(items[1]!.textContent).toContain('Espalda y piernas')
-    expect(within(screen.getByRole('region', { name: 'Día B' })).getByText('Este día no tiene ejercicios.')).toBeDefined()
+  describe('días', () => {
+    const tabs = async () => within(await screen.findByRole('tablist', { name: 'Días de la rutina' })).getAllByRole('tab')
+
+    it('muestra un día a la vez, con una pestaña por día y el primero elegido', async () => {
+      renderPage(async () => routine)
+      const [a, b] = await tabs()
+      expect([a!.textContent, b!.textContent]).toEqual(['Día A', 'Día B'])
+      expect(a!.getAttribute('aria-selected')).toBe('true')
+      expect(b!.getAttribute('aria-selected')).toBe('false')
+      const panel = screen.getByRole('tabpanel', { name: 'Día A' })
+      expect(a!.getAttribute('aria-controls')).toBe(panel.id)
+      expect(screen.queryByText('Este día no tiene ejercicios.')).toBeNull()
+    })
+
+    it('cada ejercicio es una card con sus series, reps y carga rotuladas, y cuántos ejercicios tiene el día', async () => {
+      renderPage(async () => routine)
+      const panel = await screen.findByRole('tabpanel', { name: 'Día A' })
+      expect(within(panel).getByText('1 ejercicio')).toBeDefined()
+      const [exercise, note] = within(panel).getAllByRole('listitem')
+      expect(within(exercise!).getByText('Cuádriceps')).toBeDefined()
+      const values = (term: string) => within(exercise!).getByText(term).nextElementSibling?.textContent
+      expect(values('Series')).toBe('4')
+      expect(values('Reps')).toBe('10-13')
+      expect(values('Carga')).toBe('25-65 kg')
+      expect(within(note!).getByText('Foam + elongo')).toBeDefined()
+      expect(within(note!).getByText('Espalda y piernas')).toBeDefined()
+      expect(within(note!).queryByText('Series')).toBeNull()
+    })
+
+    it('al tocar otra pestaña muestra ese día y lo guarda en la URL', async () => {
+      renderPage(async () => routine)
+      const [a, b] = await tabs()
+      fireEvent.click(b!)
+      expect(b!.getAttribute('aria-selected')).toBe('true')
+      expect(a!.getAttribute('aria-selected')).toBe('false')
+      expect(within(screen.getByRole('tabpanel', { name: 'Día B' })).getByText('Este día no tiene ejercicios.')).toBeDefined()
+      expect(screen.getByTestId('busqueda').textContent).toBe('?dia=B')
+    })
+
+    it('"Modificar" lleva el día elegido, para volver al mismo día', async () => {
+      renderPage(async () => routine)
+      const [, b] = await tabs()
+      fireEvent.click(b!)
+      expect(screen.getByRole('link', { name: 'Modificar' }).getAttribute('href')).toBe('/rutinas/r1/editar?dia=B')
+    })
+
+    it('abre el día que dice la URL; si no existe, el primero', async () => {
+      renderPage(async () => routine, undefined, undefined, '/rutinas/r1?dia=B')
+      expect(await screen.findByRole('tabpanel', { name: 'Día B' })).toBeDefined()
+      cleanup()
+      renderPage(async () => routine, undefined, undefined, '/rutinas/r1?dia=Z')
+      expect(await screen.findByRole('tabpanel', { name: 'Día A' })).toBeDefined()
+    })
+
+    it('con el teclado: solo la pestaña elegida es tabulable y las flechas, Inicio y Fin cambian de día', async () => {
+      renderPage(async () => ({ ...routine, days: [...routine.days, { id: 'd3', label: 'C', position: 2, items: [] }] }))
+      const [a, b, c] = await tabs()
+      expect([a, b, c].map((t) => t!.tabIndex)).toEqual([0, -1, -1])
+      a!.focus()
+      fireEvent.keyDown(a!, { key: 'ArrowRight' })
+      expect(document.activeElement).toBe(b)
+      expect(b!.getAttribute('aria-selected')).toBe('true')
+      expect([a, b, c].map((t) => t!.tabIndex)).toEqual([-1, 0, -1])
+      fireEvent.keyDown(b!, { key: 'End' })
+      expect(document.activeElement).toBe(c)
+      fireEvent.keyDown(c!, { key: 'ArrowRight' })
+      expect(document.activeElement).toBe(a)
+      fireEvent.keyDown(a!, { key: 'ArrowLeft' })
+      expect(document.activeElement).toBe(c)
+      fireEvent.keyDown(c!, { key: 'Home' })
+      expect(document.activeElement).toBe(a)
+      expect(a!.getAttribute('aria-selected')).toBe('true')
+    })
+
+    it('sin días no muestra pestañas', async () => {
+      renderPage(async () => ({ ...routine, days: [] }))
+      await screen.findByRole('heading', { level: 1 })
+      expect(screen.queryByRole('tablist')).toBeNull()
+    })
+
+    it('no tiene problemas de accesibilidad (axe) con las pestañas', async () => {
+      const { container } = renderPage(async () => routine)
+      await screen.findByRole('tabpanel', { name: 'Día A' })
+      const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } }) // jsdom no calcula estilos
+      expect(result.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([])
+    })
   })
 
   it('pide la rutina de la URL', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { routineStatus, sortDeletedRoutines, sortRoutines, type Routine } from './routine'
+import { prescriptionParts, routineStatus, sortDeletedRoutines, sortRoutines, type Routine, type RoutineItem } from './routine'
 
 const routine = (over: Partial<Routine>): Routine => ({
   id: `r${over.number ?? 1}`,
@@ -56,5 +56,46 @@ describe('sortDeletedRoutines', () => {
   it('a igual momento, la de número más alto primero', () => {
     const at = '2026-12-16T10:00:00+00:00'
     expect(sortDeletedRoutines([{ number: 1, deletedAt: at }, { number: 4, deletedAt: at }]).map((r) => r.number)).toEqual([4, 1])
+  })
+})
+
+describe('prescriptionParts', () => {
+  const item: RoutineItem = {
+    id: 'i',
+    position: 1,
+    kind: 'exercise',
+    name: 'Banco plano',
+    sets: { min: 3, max: 3 },
+    reps: { min: 6, max: 8 },
+    load: { type: 'kg', min: 30, max: 60 },
+    warmup: { sets: 1, reps: 10 },
+    perSide: false,
+  }
+
+  it('separa aproximación, series, reps y carga, con los mismos valores que la prescripción en una línea', () => {
+    expect(prescriptionParts(item)).toEqual([
+      { kind: 'warmup', value: '1×10' },
+      { kind: 'sets', value: '3' },
+      { kind: 'reps', value: '6-8' },
+      { kind: 'load', value: '30-60 kg' },
+    ])
+  })
+
+  it('las reps por lado lo dicen, y el tiempo va en segundos', () => {
+    expect(
+      prescriptionParts({ ...item, warmup: undefined, reps: undefined, durationS: { min: 20, max: 30 }, load: { type: 'band', label: 'violeta' } }),
+    ).toEqual([
+      { kind: 'sets', value: '3' },
+      { kind: 'duration', value: '20-30 s' },
+      { kind: 'load', value: 'banda violeta' },
+    ])
+    expect(prescriptionParts({ ...item, warmup: undefined, perSide: true, load: { type: 'none' } })).toEqual([
+      { kind: 'sets', value: '3' },
+      { kind: 'reps', value: '6-8 c/lado' },
+    ])
+  })
+
+  it('una nota no tiene prescripción', () => {
+    expect(prescriptionParts({ ...item, kind: 'note', notes: 'Espalda' })).toEqual([])
   })
 })

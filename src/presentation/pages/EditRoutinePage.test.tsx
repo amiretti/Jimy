@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import axe from 'axe-core'
 import type { Routine } from '@domain/routine/routine'
 import { draftForEdit, type RoutineEdit } from '@domain/routine/routine-edit'
@@ -73,9 +73,10 @@ interface Options {
   readonly entry?: string
 }
 
-/** El detalle muestra el id que recibe, para ver adónde se navegó. */
+/** El detalle muestra el id que recibe (y la búsqueda, si hay), para ver adónde se navegó. */
 function Detail() {
-  return <p>Detalle de {useParams().routineId}</p>
+  const { routineId } = useParams()
+  return <p>{`Detalle de ${routineId}${useLocation().search}`}</p>
 }
 
 /** Casos de uso reales (validan con el dominio) sobre un repositorio falso. */
@@ -142,6 +143,14 @@ describe('EditRoutinePage', () => {
     save()
     expect(await screen.findByText('Detalle de r1')).toBeDefined()
     expect(saved).toEqual([{ id: 'r1', edit: { ...draftForEdit(routine), name: 'Rutina diciembre' } }])
+  })
+
+  it('vuelve al día de la rutina que se estaba mirando, al guardar y con "Volver a la rutina"', async () => {
+    renderPage({ entry: '/rutinas/r1/editar?dia=B&otro=x' })
+    await ready()
+    expect(screen.getByRole('link', { name: 'Volver a la rutina' }).getAttribute('href')).toBe('/rutinas/r1?dia=B')
+    save()
+    expect(await screen.findByText('Detalle de r1?dia=B')).toBeDefined()
   })
 
   it('el id va escapado al volver a la rutina', async () => {

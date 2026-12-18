@@ -112,7 +112,7 @@ describe('accesibilidad (axe-core)', () => {
         </MemoryRouter>
       </ServicesProvider>,
     )
-    await screen.findByRole('region', { name: 'Día A' })
+    await screen.findByRole('tabpanel', { name: 'Día A' })
     expect(await violations(container)).toEqual([])
   })
 

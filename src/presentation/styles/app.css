@@ -801,9 +801,33 @@ h3 {
 .routine-card__link:focus-visible {
   outline: none;
 }
-.routine-card:focus-within {
+/* El anillo de la tarjeta es solo para el link: los botones de abajo muestran el suyo */
+.routine-card:has(.routine-card__link:focus-visible) {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
+}
+/* Acciones de la tarjeta: por encima del link que la cubre, neutras (volt es solo de la acción principal)
+   y de 48 px. La confirmación de eliminar ocupa todo el ancho debajo de los botones. */
+.routine-card__actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+.routine-card__delete {
+  display: contents;
+}
+.routine-card__action {
+  flex: 1 1 8rem;
+  min-height: var(--touch-target);
+}
+.routine-card__actions .delete-routine__confirm {
+  flex-basis: 100%;
+  margin-top: var(--space-1);
 }
 .badge--muted {
   background: transparent;
@@ -842,19 +866,117 @@ h3 {
 .deleted-routine .error {
   margin: var(--space-2) 0 0;
 }
-.day {
+/* Acciones secundarias del detalle: botones de verdad (sin subrayado), en fila que se apila si no entra */
+.routine-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+.routine-actions .btn {
+  flex: 1 1 12rem;
+}
+/* Días de la rutina: pestañas de 48 px que se desplazan si no entran. La elegida va rellena de teal
+   (no solo cambia el color: cambia el relleno); volt queda para la acción principal. */
+.day-tabs {
+  display: flex;
+  gap: var(--space-2);
   margin-top: var(--space-6);
+  padding: var(--space-1); /* lugar para el anillo de foco dentro del scroll */
+  overflow-x: auto;
+}
+.day-tab {
+  flex: 0 0 auto;
+  min-height: var(--touch-target);
+  min-width: var(--touch-target);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.day-tab[aria-selected='true'] {
+  background: var(--color-secondary);
+  border-color: var(--color-border-secondary);
+  color: var(--color-on-secondary);
+  font-weight: 800;
+}
+.day {
+  margin-top: var(--space-3);
+}
+.day__count {
+  margin: 0;
+  color: var(--color-muted);
 }
 .day__items {
   display: grid;
   gap: var(--space-3);
-  padding-left: var(--space-6);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
 }
-.day__items li {
+/* Ejercicio: card con número, nombre y la prescripción rotulada (Series, Reps, Carga) */
+.exercise-item {
   display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+.exercise-item__number {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-bg);
+  color: var(--color-muted);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.exercise-item__name {
+  margin: 0;
+  font-weight: 700;
+  align-self: center;
+}
+.exercise-item__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: var(--space-2) 0 0;
+}
+.exercise-item__stats dt {
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+}
+.exercise-item__stats dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .day__item-name {
   font-weight: 600;
+}
+/* Nota (elongo, foam): se muestra, pero más liviana que un ejercicio porque no se registra */
+.day-note {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: 1px dashed var(--color-border-control);
+  border-radius: var(--radius-lg);
+}
+.day-note__name {
+  font-weight: 600;
+}
+.day-note__text {
+  color: var(--color-muted);
 }
 
 .bottom-nav {
