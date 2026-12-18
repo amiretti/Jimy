@@ -17,6 +17,8 @@ alter table exercises alter column published_at set default now();
 -- RLS. Each user reads the published exercises plus their own; creates, edits and logically deletes only their own while
 -- unpublished; the admin does everything. Reading does not filter deleted_at (history must keep showing a deleted exercise);
 -- search and listings do. anon keeps having no access: it has no table grant and these policies are for authenticated.
+-- A user's slug must follow the create_exercise scheme (ends in '-u-' and 8 hex characters), so a user cannot take a slug
+-- a later catalog import needs (such as 'fedb-...') and make it fail on the unique constraint.
 drop policy exercises_read on exercises;
 drop policy exercises_write on exercises;
 
@@ -24,17 +26,54 @@ create policy exercises_select on exercises for select to authenticated
   using (published_at is not null or created_by = auth.uid() or is_admin());
 
 create policy exercises_insert on exercises for insert to authenticated
-  with check (is_admin() or (created_by = auth.uid() and source = 'user' and published_at is null and deleted_at is null));
+  with check (is_admin() or (created_by = auth.uid() and source = 'user' and published_at is null and deleted_at is null
+                              and slug ~ '-u-[0-9a-f]{8}$'));
 
 -- An author edits (and logically deletes) their own exercise only while it is unpublished, and cannot publish it,
--- change its source or hand it to someone else.
+-- change its source, hand it to someone else or move its slug out of the user scheme.
 create policy exercises_update on exercises for update to authenticated
   using (is_admin() or (created_by = auth.uid() and published_at is null))
-  with check (is_admin() or (created_by = auth.uid() and source = 'user' and published_at is null));
+  with check (is_admin() or (created_by = auth.uid() and source = 'user' and published_at is null
+                              and slug ~ '-u-[0-9a-f]{8}$'));
 
 -- Users delete logically (update deleted_at); a hard delete is admin-only.
 create policy exercises_delete on exercises for delete to authenticated
   using (is_admin());
+
+-- Foreign keys skip RLS, so without this a user holding the id of another user's unpublished exercise could reference it
+-- from their own routine items or series. The check runs with the caller's rights (security invoker): an exercise the
+-- caller cannot read is rejected with the same foreign_key_violation as a missing one, so the error does not reveal that
+-- it exists. Contexts that bypass RLS (postgres, service_role) see every row and pass.
+-- An update that keeps the same exercise is not checked, so an existing reference never blocks editing its row.
+-- A routine item without a name is left alone: the NOT NULL check that follows rejects it, which is how create_routine and
+-- update_routine report an unknown exercise (they take the name from a join on exercises, under RLS).
+create function ensure_exercise_visible()
+returns trigger
+language plpgsql security invoker set search_path = public as $$
+begin
+  if new.exercise_id is null then
+    return new;
+  end if;
+  if tg_op = 'UPDATE' then
+    if new.exercise_id = old.exercise_id then
+      return new;
+    end if;
+  end if;
+  if tg_table_name = 'routine_items' then
+    if new.name is null then
+      return new;
+    end if;
+  end if;
+  if not exists (select 1 from exercises where id = new.exercise_id) then
+    raise exception 'exercise % not found', new.exercise_id using errcode = 'foreign_key_violation';
+  end if;
+  return new;
+end $$;
+
+create trigger routine_items_exercise_visible before insert or update of exercise_id on routine_items
+  for each row execute function ensure_exercise_visible();
+create trigger set_logs_exercise_visible before insert or update of exercise_id on set_logs
+  for each row execute function ensure_exercise_visible();
 
 -- Search shows only non-deleted exercises. Visibility (published or own) comes from RLS: the function is security invoker.
 -- create or replace keeps the function's existing grants.
