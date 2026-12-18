@@ -331,9 +331,9 @@ describe('createSupabaseCatalog', () => {
     instructions: null,
   }
 
-  it('crear un ejercicio lo hace la base y después lee el ejercicio creado por su id', async () => {
+  it('crear un ejercicio es una sola llamada que devuelve el ejercicio creado, sin una segunda lectura', async () => {
     const { db, calls } = fakeQuery({ data: exercise, error: null })
-    const rpc = vi.fn(async () => ({ data: 'e9', error: null }))
+    const rpc = vi.fn(async () => ({ data: exercise, error: null }))
     const created = await createSupabaseCatalog(Object.assign(db, { rpc })).create({
       name: 'Remo con banda',
       muscleGroups: ['espalda'],
@@ -344,12 +344,8 @@ describe('createSupabaseCatalog', () => {
     expect(rpc).toHaveBeenCalledWith('create_exercise', {
       p_exercise: { name: 'Remo con banda', muscle_groups: ['espalda'], equipment: 'banda', default_load_type: 'band' },
     })
-    expect(calls).toEqual([
-      ['from', 'exercises'],
-      ['select', 'id, name, slug, aliases, muscle_groups, equipment, default_load_type, instructions'],
-      ['eq', 'id', 'e9'],
-      ['single'],
-    ])
+    // Si una segunda lectura fallara después de crear, la app mostraría un error y reintentar lo duplicaría.
+    expect(calls).toEqual([])
     expect(created).toEqual({
       id: 'e9',
       name: 'Remo con banda',

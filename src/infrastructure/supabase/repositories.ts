@@ -26,9 +26,6 @@ import {
 const ROUTINE_SELECT =
   'id, number, name, started_on, ended_on, trainer, goal, notes, active, deleted_at, routine_days ( id, label, position, routine_items ( * ) )'
 
-/** Las columnas que lee `toExercise` (las mismas que devuelve `search_exercises`). */
-const EXERCISE_SELECT = 'id, name, slug, aliases, muscle_groups, equipment, default_load_type, instructions'
-
 /** Los ids de la base son UUID: un id con otro formato no puede existir. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -245,8 +242,9 @@ export function createSupabaseCatalog(db: SupabaseClient): ExerciseCatalog {
       return rows.map(toExercise)
     },
     async create(draft) {
-      // La base genera el slug y lo marca como propio y sin publicar.
-      const id = unwrap(
+      // La base genera el slug, lo marca como propio y sin publicar, y devuelve la fila creada: una segunda lectura
+      // podría fallar después de crearlo, y reintentar lo duplicaría.
+      const row = unwrap(
         await db.rpc('create_exercise', {
           p_exercise: {
             name: draft.name,
@@ -255,8 +253,8 @@ export function createSupabaseCatalog(db: SupabaseClient): ExerciseCatalog {
             default_load_type: draft.defaultLoadType,
           },
         }),
-      ) as string
-      return toExercise(unwrap(await db.from('exercises').select(EXERCISE_SELECT).eq('id', id).single<ExerciseRow>()))
+      ) as ExerciseRow
+      return toExercise(row)
     },
   }
 }
