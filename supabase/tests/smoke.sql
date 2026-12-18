@@ -20,6 +20,7 @@ grant execute on all functions in schema auth to authenticated;
 \ir ../migrations/20261214140000_create_routine.sql
 \ir ../migrations/20261215120000_update_routine.sql
 \ir ../migrations/20261216120000_delete_routine.sql
+\ir ../migrations/20261218120000_own_exercises.sql
 
 grant execute on all functions in schema public to authenticated;
 -- En Supabase, authenticated ya tiene acceso a extensions.
@@ -549,6 +550,142 @@ begin
   raise notice 'eliminar rutina: OK';
 end $$;
 
+-- Ejercicios propios (#33): el usuario crea los suyos, quedan privados hasta que el admin los publica y se eliminan
+-- de forma lógica (el historial los sigue mostrando).
+do $$
+declare
+  u1 constant uuid := '11111111-1111-1111-1111-111111111111';
+  u2 constant uuid := '22222222-2222-2222-2222-222222222222';
+  exercises_sql constant text := 'select md5(coalesce(string_agg(to_jsonb(e)::text, '','' order by id), '''')) from exercises e';
+  mine uuid; twin uuid; r uuid; n int; stmt text; payload jsonb; before text; snap text;
+begin
+  perform set_config('request.jwt.claim.sub', u1::text, false);
+  assert (select count(*) > 0 and bool_and(published_at is not distinct from created_at) from exercises),
+    'ejercicios propios: el catálogo existente quedó publicado';
+
+  -- Create: the RPC forces source, author and unpublished, and cleans the fields.
+  mine := create_exercise(jsonb_build_object('name', '  Remo Zeta en máquina ', 'muscle_groups',
+    jsonb_build_array(' espalda ', '  ', 'bíceps'), 'equipment', ' máquina ', 'default_load_type', 'band'));
+  assert (select (name, muscle_groups, equipment, default_load_type, source, created_by, published_at, deleted_at)
+                 is not distinct from ('Remo Zeta en máquina', array['espalda', 'bíceps'], 'máquina', 'band'::load_type,
+                                       'user', u1, null::timestamptz, null::timestamptz)
+          from exercises where id = mine), 'create_exercise: guarda el ejercicio del usuario, limpio y sin publicar';
+  assert (select slug ~ '^remo-zeta-en-maquina-u-[0-9a-f]{8}$' from exercises where id = mine),
+    'create_exercise: el slug sale del nombre, sin tildes, con un sufijo único';
+  twin := create_exercise(jsonb_build_object('name', 'Remo Zeta en máquina', 'equipment', '  '));
+  assert (select (muscle_groups, equipment, default_load_type) is not distinct from ('{}'::text[], null::text, 'kg'::load_type)
+          from exercises where id = twin), 'create_exercise: sin grupos, sin equipamiento y con carga en kg por defecto';
+  assert (select count(distinct slug) from exercises where id in (mine, twin)) = 2,
+    'create_exercise: dos ejercicios con el mismo nombre tienen slugs distintos';
+  assert exists (select 1 from search_exercises('remo zeta', 50) where id = mine), 'search_exercises: el autor encuentra su ejercicio';
+
+  -- The author uses it in a routine.
+  r := create_routine(jsonb_build_object('name', 'Con ejercicio propio', 'days', jsonb_build_array(
+    jsonb_build_object('label', 'A', 'items', jsonb_build_array(jsonb_build_object('exercise_id', mine))))));
+  assert (select (i.name, i.load_type) = ('Remo Zeta en máquina', 'band'::load_type)
+          from routine_items i join routine_days d on d.id = i.day_id where d.routine_id = r),
+    'create_routine: el autor usa su ejercicio sin publicar';
+
+  -- Another user does not see it, cannot use it and cannot change it.
+  perform set_config('request.jwt.claim.sub', u2::text, false);
+  assert not exists (select 1 from search_exercises('remo zeta', 50) where id in (mine, twin)),
+    'search_exercises: el usuario 2 encuentra un ejercicio ajeno sin publicar';
+  assert (select count(*) from exercises where id in (mine, twin)) = 0, 'RLS: el usuario 2 lee un ejercicio ajeno sin publicar';
+  select count(*) into n from routines;
+  begin
+    perform create_routine(jsonb_build_object('name', 'Ajena', 'days', jsonb_build_array(
+      jsonb_build_object('label', 'A', 'items', jsonb_build_array(jsonb_build_object('exercise_id', mine))))));
+    raise exception 'create_routine: el usuario 2 usó un ejercicio ajeno sin publicar';
+  exception when not_null_violation then null;
+  end;
+  assert (select count(*) from routines) = n, 'create_routine: el alta rechazada no deja una rutina';
+  update exercises set name = 'Ajeno' where id = mine;
+  get diagnostics n = row_count;
+  assert n = 0, 'RLS: el usuario 2 modificó un ejercicio ajeno';
+
+  -- The author edits it freely, but cannot publish it, change its source or hand it to someone else.
+  perform set_config('request.jwt.claim.sub', u1::text, false);
+  assert (select name from exercises where id = mine) = 'Remo Zeta en máquina', 'RLS: el usuario 2 cambió el ejercicio ajeno';
+  update exercises set name = 'Remo Zeta' where id = mine;
+  get diagnostics n = row_count;
+  assert n = 1 and (select name from exercises where id = mine) = 'Remo Zeta', 'el autor modifica su ejercicio sin publicar';
+  foreach stmt in array array[
+    'update exercises set published_at = now() where id = $1',
+    'update exercises set source = ''free-exercise-db'' where id = $1',
+    'update exercises set created_by = $2 where id = $1'
+  ] loop
+    begin
+      execute stmt using mine, u2;
+      get diagnostics n = row_count;
+      assert n = 0, format('RLS: el autor pudo ejecutar «%s»', stmt);
+    exception when insufficient_privilege then null;
+    end;
+  end loop;
+  assert (select (source, created_by, published_at) is not distinct from ('user', u1, null::timestamptz)
+          from exercises where id = mine), 'RLS: el autor publicó o traspasó su ejercicio';
+
+  -- Direct inserts cannot skip the RPC's rules (a missing published_at takes the published default and is rejected).
+  foreach stmt in array array[
+    'insert into exercises (name, slug, source, created_by, published_at) values (''X'', ''x-1'', ''free-exercise-db'', $1, null)',
+    'insert into exercises (name, slug, source, created_by, published_at) values (''X'', ''x-2'', ''user'', $1, now())',
+    'insert into exercises (name, slug, source, created_by, published_at) values (''X'', ''x-3'', ''user'', $2, null)',
+    'insert into exercises (name, slug, source, created_by, deleted_at) values (''X'', ''x-4'', ''user'', $1, now())',
+    'insert into exercises (name, slug, source, created_by) values (''X'', ''x-5'', ''user'', $1)'
+  ] loop
+    begin
+      execute stmt using u1, u2;
+      raise exception 'RLS: el usuario insertó directo con «%»', stmt;
+    exception when insufficient_privilege then null;
+    end;
+  end loop;
+
+  -- Deleting is logical: a hard delete touches nothing.
+  delete from exercises where id in (mine, twin);
+  get diagnostics n = row_count;
+  assert n = 0 and (select count(*) from exercises where id in (mine, twin)) = 2, 'RLS: el autor borró físicamente su ejercicio';
+  update exercises set deleted_at = now() where id = twin;
+  get diagnostics n = row_count;
+  assert n = 1, 'el autor elimina (lógico) su ejercicio sin publicar';
+  assert not exists (select 1 from search_exercises('remo zeta', 50) where id = twin), 'search_exercises: muestra un ejercicio eliminado';
+  assert exists (select 1 from search_exercises('remo zeta', 50) where id = mine), 'search_exercises: ocultó un ejercicio no eliminado';
+  assert (select count(*) from exercises where id = twin) = 1, 'un ejercicio eliminado se sigue leyendo por id (historial)';
+
+  -- The admin publishes it: everyone sees it and the author can no longer change it.
+  perform set_config('request.jwt.claim.sub', '', false);
+  perform set_config('request.jwt.claims', '{"app_metadata":{"role":"admin"}}', false);
+  update exercises set published_at = now() where id = mine;
+  get diagnostics n = row_count;
+  assert n = 1, 'el admin publica un ejercicio de usuario';
+  perform set_config('request.jwt.claims', '', false);
+  perform set_config('request.jwt.claim.sub', u2::text, false);
+  assert exists (select 1 from search_exercises('remo zeta', 50) where id = mine), 'search_exercises: el usuario 2 no ve un ejercicio publicado';
+  assert (select count(*) from exercises where id = twin) = 0, 'RLS: el usuario 2 lee un ejercicio ajeno sin publicar';
+  perform set_config('request.jwt.claim.sub', u1::text, false);
+  update exercises set name = 'Remo Zeta publicado' where id = mine;
+  get diagnostics n = row_count;
+  assert n = 0 and (select name from exercises where id = mine) = 'Remo Zeta', 'RLS: el autor modificó su ejercicio publicado';
+
+  -- Rejected calls change nothing.
+  execute exercises_sql into before;
+  foreach payload in array array['{"name": "   "}', '{"name": null}', '{}']::jsonb[] loop
+    begin
+      perform create_exercise(payload);
+      raise exception 'create_exercise: aceptó un nombre vacío: %', payload;
+    exception when not_null_violation then null;
+    end;
+  end loop;
+  perform set_config('request.jwt.claim.sub', '', false);
+  begin
+    perform create_exercise('{"name": "Fantasma"}');
+    raise exception 'create_exercise: funcionó sin usuario';
+  exception when insufficient_privilege then null;
+  end;
+  perform set_config('request.jwt.claim.sub', u1::text, false);
+  execute exercises_sql into snap;
+  assert snap = before, 'create_exercise: un alta rechazada no cambia los ejercicios';
+  raise notice 'ejercicios propios: OK';
+end $$;
+
 select set_config('request.jwt.claims', '{"app_metadata":{"role":"admin"}}', false);
 do $$ begin
   insert into exercises (name, slug) values ('Prueba admin', 'prueba-admin');
@@ -594,5 +731,6 @@ do $$ begin
   assert not has_function_privilege('anon', 'delete_routine(uuid)', 'execute'), 'anon: puede ejecutar delete_routine';
   assert not has_function_privilege('anon', 'restore_routine(uuid)', 'execute'), 'anon: puede ejecutar restore_routine';
   assert not has_function_privilege('anon', 'activate_routine(uuid, date)', 'execute'), 'anon: puede ejecutar activate_routine';
+  assert not has_function_privilege('anon', 'create_exercise(jsonb)', 'execute'), 'anon: puede ejecutar create_exercise';
   raise notice 'anon (keepalive): OK';
 end $$;
