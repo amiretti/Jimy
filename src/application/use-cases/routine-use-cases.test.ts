@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Routine } from '@domain/routine/routine'
 import { newRoutineDraft, type RoutineDraft } from '@domain/routine/routine-draft'
 import { draftForEdit, type RoutineEdit } from '@domain/routine/routine-edit'
-import type { Exercise } from '@domain/catalog/exercise'
+import { newExerciseDraft, type Exercise } from '@domain/catalog/exercise'
 import type { ExerciseCatalog, RoutineRepository } from '../ports/ports'
-import { createRoutineUseCases, InvalidRoutineDraftError } from './routine-use-cases'
+import { createRoutineUseCases, InvalidExerciseDraftError, InvalidRoutineDraftError } from './routine-use-cases'
 
 const routine = (number: number, over: Partial<Routine> = {}): Routine => ({
   id: `r${number}`,
@@ -41,13 +41,13 @@ const bench: Exercise = {
   defaultLoadType: 'kg',
 }
 
-function useCases(list: Routine[] = [], over: Partial<RoutineRepository> = {}, catalog?: ExerciseCatalog) {
+function useCases(list: Routine[] = [], over: Partial<RoutineRepository> = {}, catalog: Partial<ExerciseCatalog> = {}) {
   const routines = { ...repo(list), ...over }
   return {
     routines,
     ...createRoutineUseCases({
       routines,
-      catalog: catalog ?? { search: async () => [bench] },
+      catalog: { search: async () => [bench], create: async () => bench, ...catalog },
       today: () => '2026-12-14',
     }),
   }
@@ -176,5 +176,32 @@ describe('createRoutineUseCases', () => {
     expect(search).toHaveBeenCalledWith('banco')
     expect(await searchExercises('   ')).toEqual([])
     expect(search).toHaveBeenCalledTimes(1)
+  })
+
+  it('crea un ejercicio propio con los datos limpios y devuelve el ejercicio creado', async () => {
+    const create = vi.fn(async () => bench)
+    const created = await useCases([], {}, { create }).createExercise({
+      name: '  Remo con banda ',
+      muscleGroups: [' espalda', '', 'Espalda', 'bíceps '],
+      equipment: ' banda ',
+      defaultLoadType: 'band',
+    })
+    expect(created).toBe(bench)
+    expect(create).toHaveBeenCalledWith({
+      name: 'Remo con banda',
+      muscleGroups: ['espalda', 'bíceps'],
+      equipment: 'banda',
+      defaultLoadType: 'band',
+    })
+  })
+
+  it('no crea un ejercicio inválido y devuelve los errores por campo', async () => {
+    const create = vi.fn(async () => bench)
+    const error = await useCases([], {}, { create })
+      .createExercise(newExerciseDraft('   '))
+      .catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(InvalidExerciseDraftError)
+    expect((error as InvalidExerciseDraftError).errors).toEqual({ name: 'required' })
+    expect(create).not.toHaveBeenCalled()
   })
 })

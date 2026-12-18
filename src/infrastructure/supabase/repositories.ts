@@ -241,5 +241,20 @@ export function createSupabaseCatalog(db: SupabaseClient): ExerciseCatalog {
       const rows = unwrap(await db.rpc('search_exercises', { q: query, max_results: limit })) as ExerciseRow[]
       return rows.map(toExercise)
     },
+    async create(draft) {
+      // La base genera el slug, lo marca como propio y sin publicar, y devuelve la fila creada: una segunda lectura
+      // podría fallar después de crearlo, y reintentar lo duplicaría.
+      const row = unwrap(
+        await db.rpc('create_exercise', {
+          p_exercise: {
+            name: draft.name,
+            muscle_groups: draft.muscleGroups,
+            equipment: draft.equipment || null,
+            default_load_type: draft.defaultLoadType,
+          },
+        }),
+      ) as ExerciseRow
+      return toExercise(row)
+    },
   }
 }

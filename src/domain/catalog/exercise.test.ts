@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest'
+import {
+  EXERCISE_NAME_MAX_LENGTH,
+  newExerciseDraft,
+  normalizeExerciseDraft,
+  validateExerciseDraft,
+  type ExerciseDraft,
+} from './exercise'
+
+const draft = (over: Partial<ExerciseDraft> = {}): ExerciseDraft => ({ ...newExerciseDraft('Remo con banda'), ...over })
+
+describe('newExerciseDraft', () => {
+  it('arranca con el nombre que se le pasa, sin grupos ni equipamiento y con carga en kilos', () => {
+    expect(newExerciseDraft('Remo con banda')).toEqual({
+      name: 'Remo con banda',
+      muscleGroups: [],
+      equipment: '',
+      defaultLoadType: 'kg',
+    })
+    expect(newExerciseDraft().name).toBe('')
+  })
+})
+
+describe('validateExerciseDraft', () => {
+  it('un ejercicio con nombre es válido', () => {
+    expect(validateExerciseDraft(draft())).toEqual({})
+  })
+
+  it('el nombre es obligatorio: en blanco no vale', () => {
+    expect(validateExerciseDraft(draft({ name: '' }))).toEqual({ name: 'required' })
+    expect(validateExerciseDraft(draft({ name: '   ' }))).toEqual({ name: 'required' })
+  })
+
+  it(`el nombre no puede pasar de ${EXERCISE_NAME_MAX_LENGTH} caracteres, sin contar los espacios de los bordes`, () => {
+    const longest = 'a'.repeat(EXERCISE_NAME_MAX_LENGTH)
+    expect(validateExerciseDraft(draft({ name: `  ${longest}  ` }))).toEqual({})
+    expect(validateExerciseDraft(draft({ name: `${longest}a` }))).toEqual({ name: 'too-long' })
+  })
+})
+
+describe('normalizeExerciseDraft', () => {
+  it('saca los espacios de los bordes del nombre y del equipamiento', () => {
+    expect(normalizeExerciseDraft(draft({ name: '  Remo con banda ', equipment: ' banda ' }))).toEqual(
+      draft({ name: 'Remo con banda', equipment: 'banda' }),
+    )
+  })
+
+  it('limpia los grupos musculares: sin bordes, sin vacíos y sin repetidos aunque cambien las mayúsculas', () => {
+    const normalized = normalizeExerciseDraft(draft({ muscleGroups: [' Espalda ', '', '  ', 'bíceps', 'espalda', 'BÍCEPS'] }))
+    expect(normalized.muscleGroups).toEqual(['Espalda', 'bíceps'])
+  })
+
+  it('no toca el tipo de carga', () => {
+    expect(normalizeExerciseDraft(draft({ defaultLoadType: 'band' })).defaultLoadType).toBe('band')
+  })
+})
