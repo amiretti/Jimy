@@ -888,6 +888,15 @@ describe('NewRoutinePage', () => {
       expect(screen.queryByRole('list', { name: 'Resultados para el día A' })).toBeNull()
     })
 
+    it('con el formulario abierto el buscador queda de solo lectura, para que no muestre otro texto que el del nombre', async () => {
+      renderPage({ draft: blank })
+      await screen.findByLabelText('Nombre')
+      await openForm()
+      expect(search('A').readOnly).toBe(true)
+      fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+      expect(search('A').readOnly).toBe(false)
+    })
+
     it('"Cancelar" y Escape cierran el formulario y devuelven el foco al buscador con el texto', async () => {
       renderPage({ draft: blank })
       await screen.findByLabelText('Nombre')

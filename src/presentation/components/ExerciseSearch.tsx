@@ -92,6 +92,8 @@ export function ExerciseSearch({ dayName, onAdd }: ExerciseSearchProps) {
         value={query}
         autoComplete="off"
         // El buscador está dentro del formulario de la rutina: Enter busca (ya busca mientras se escribe), no guarda.
+        // Con el formulario abierto, el texto ya pasó al nombre: editarlo acá dejaría a los dos en desacuerdo.
+        readOnly={creating !== null}
         // Se cancela todo Enter: cancelarlo no impide que un teclado con IME confirme lo que se escribe.
         onKeyDown={(e) => {
           if (e.key === 'Enter') e.preventDefault()
