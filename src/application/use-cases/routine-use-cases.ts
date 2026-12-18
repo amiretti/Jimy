@@ -10,6 +10,7 @@ import {
 import { draftForEdit, validateRoutineEdit, type RoutineEdit } from '@domain/routine/routine-edit'
 import {
   normalizeExerciseDraft,
+  sortExercisesByName,
   validateExerciseDraft,
   type Exercise,
   type ExerciseDraft,
@@ -96,6 +97,9 @@ export function createRoutineUseCases({ routines, catalog, today }: RoutineDeps)
       if (hasErrors(errors)) throw new InvalidExerciseDraftError(errors)
       return catalog.create(exercise)
     },
+
+    /** Mis ejercicios (los propios, sin los eliminados), por nombre. */
+    listMyExercises: async () => sortExercisesByName(await catalog.listMine()),
   }
 }
 

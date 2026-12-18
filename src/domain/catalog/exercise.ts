@@ -15,6 +15,17 @@ export interface Exercise {
   readonly instructions?: string
 }
 
+/**
+ * Ejercicio creado por el usuario, con su estado: sin publicar lo ve solo su autor; publicado (lo decide el admin) está
+ * en el catálogo de todos. El estado es propio de este listado: en el buscador o en una rutina no hace falta.
+ */
+export type OwnExercise = Exercise & { readonly published: boolean }
+
+/** Orden alfabético en español: sin distinguir mayúsculas ni tildes, y la ñ después de la n. */
+export function sortExercisesByName<T extends Pick<Exercise, 'name'>>(exercises: readonly T[]): T[] {
+  return [...exercises].sort((a, b) => a.name.localeCompare(b.name, 'es'))
+}
+
 /** Slug normalizado: minúsculas, sin tildes ni signos. Es único en el catálogo. */
 export function toSlug(name: string): string {
   return name

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { ServicesProvider, type Services } from './hooks/services'
 import { newRoutineDraft } from '@domain/routine/routine-draft'
@@ -18,6 +18,8 @@ const services = {
   routines: {
     getRoutine: async () => ({ id: 'r1', number: 1, name: 'Rutina noviembre', active: false, days: [] }),
     newRoutineDraft: async () => newRoutineDraft(4, '2026-12-14'),
+    listRoutines: async () => [],
+    listMyExercises: async () => [],
   },
 } as unknown as Services
 
@@ -39,11 +41,34 @@ describe('App', () => {
     expect(within(screen.getByRole('banner')).getByRole('link', { name: 'Tu cuenta: Ana Pérez' })).toBe(link)
   })
 
-  it('la navegación inferior queda solo para navegar: Hoy, Rutinas y Peso, sin Salir', async () => {
+  it('la navegación inferior queda solo para navegar: Hoy, Rutinas, Ejercicios y Peso, sin Salir', async () => {
     renderApp()
     const nav = await screen.findByRole('navigation', { name: 'Principal' })
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Hoy', 'Rutinas', 'Peso'])
+    expect(within(nav).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['Hoy', '/'],
+      ['Rutinas', '/rutinas'],
+      ['Ejercicios', '/ejercicios'],
+      ['Peso', '/peso'],
+    ])
     expect(within(nav).queryByRole('button', { name: 'Salir' })).toBeNull()
+  })
+
+  it('la pestaña Ejercicios abre Mis ejercicios y queda marcada como la actual', async () => {
+    renderApp()
+    const nav = await screen.findByRole('navigation', { name: 'Principal' })
+    fireEvent.click(within(nav).getByRole('link', { name: 'Ejercicios' }))
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Mis ejercicios')
+    expect(within(nav).getByRole('link', { name: 'Ejercicios' }).getAttribute('aria-current')).toBe('page')
+    expect(within(nav).getByRole('link', { name: 'Hoy' }).getAttribute('aria-current')).toBeNull()
+  })
+
+  it('las otras pestañas siguen abriendo su pantalla', async () => {
+    renderApp('/ejercicios')
+    const nav = await screen.findByRole('navigation', { name: 'Principal' })
+    fireEvent.click(within(nav).getByRole('link', { name: 'Rutinas' }))
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Mis rutinas')
+    expect(within(nav).getByRole('link', { name: 'Rutinas' }).getAttribute('aria-current')).toBe('page')
+    expect(within(nav).getByRole('link', { name: 'Ejercicios' }).getAttribute('aria-current')).toBeNull()
   })
 
   it('/rutinas/nueva abre el formulario de una rutina nueva', async () => {

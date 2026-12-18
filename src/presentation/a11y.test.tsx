@@ -14,6 +14,7 @@ import { ServicesProvider, type Services } from './hooks/services'
 import { RoutinesPage } from './pages/RoutinesPage'
 import { RoutinePage } from './pages/RoutinePage'
 import { NewRoutinePage } from './pages/NewRoutinePage'
+import { ExercisesPage } from './pages/ExercisesPage'
 import { InvalidRoutineDraftError } from '@application/use-cases/routine-use-cases'
 import { draftItemFromExercise, newRoutineDraft } from '@domain/routine/routine-draft'
 
@@ -99,6 +100,41 @@ describe('accesibilidad (axe-core)', () => {
       </ServicesProvider>,
     )
     await screen.findByRole('link', { name: 'Rutina #2' })
+    expect(await violations(container)).toEqual([])
+  })
+
+  it('mis ejercicios, con la lista y con el alta abierta', async () => {
+    const own = { slug: 'x', aliases: [], defaultLoadType: 'kg' as const }
+    const exercises = {
+      routines: {
+        listMyExercises: async () => [
+          { ...own, id: 'e1', name: 'Curl martillo', muscleGroups: ['bíceps'], equipment: 'mancuernas', published: false },
+          { ...own, id: 'e2', name: 'Remo Gironda', muscleGroups: [], published: true },
+        ],
+      },
+    } as unknown as Services
+    const { container } = render(
+      <ServicesProvider services={exercises}>
+        <MemoryRouter>
+          <ExercisesPage />
+        </MemoryRouter>
+      </ServicesProvider>,
+    )
+    expect(await violations(container)).toEqual([]) // en carga
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuevo ejercicio' }))
+    expect(await violations(container)).toEqual([])
+  })
+
+  it('mis ejercicios, sin ejercicios', async () => {
+    const empty = { routines: { listMyExercises: async () => [] } } as unknown as Services
+    const { container } = render(
+      <ServicesProvider services={empty}>
+        <MemoryRouter>
+          <ExercisesPage />
+        </MemoryRouter>
+      </ServicesProvider>,
+    )
+    await screen.findByText('Todavía no creaste ejercicios.')
     expect(await violations(container)).toEqual([])
   })
 

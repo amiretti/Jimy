@@ -4,7 +4,7 @@ import type { RoutineEdit } from '@domain/routine/routine-edit'
 import type { LastPerformance, Session, SetLog } from '@domain/session/session'
 import type { ItemResolution, ItemStatus } from '@domain/session/progress'
 import type { BodyWeight } from '@domain/body-weight/body-weight'
-import type { Exercise, ExerciseDraft } from '@domain/catalog/exercise'
+import type { Exercise, ExerciseDraft, OwnExercise } from '@domain/catalog/exercise'
 
 /** Puertos: Application define qué necesita; Infrastructure (Supabase) lo implementa. */
 
@@ -81,4 +81,6 @@ export interface ExerciseCatalog {
   search(query: string, limit?: number): Promise<Exercise[]>
   /** Crea un ejercicio propio del usuario logueado, sin publicar, y lo devuelve. */
   create(draft: ExerciseDraft): Promise<Exercise>
+  /** Los que creó el usuario logueado, sin los eliminados, publicados o no. */
+  listMine(): Promise<OwnExercise[]>
 }

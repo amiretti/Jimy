@@ -808,28 +808,33 @@ h3 {
 }
 
 /* Navegación inferior */
-/* Rutinas: la tarjeta entera abre el detalle; la activa lleva borde teal y la etiqueta "Activa". */
-.routine-card {
+/* Rutinas y ejercicios: la tarjeta entera abre el detalle; la rutina activa lleva borde teal y la etiqueta "Activa". */
+.routine-card,
+.exercise-card {
   position: relative;
 }
 .routine-card--active {
   border: 2px solid var(--color-border-secondary);
 }
-.routine-card__link {
+.routine-card__link,
+.exercise-card__link {
   color: inherit;
   text-decoration: none;
 }
-.routine-card__link::after {
+.routine-card__link::after,
+.exercise-card__link::after {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: inherit;
 }
-.routine-card__link:focus-visible {
+.routine-card__link:focus-visible,
+.exercise-card__link:focus-visible {
   outline: none;
 }
 /* El anillo de la tarjeta es solo para el link: los botones de abajo muestran el suyo */
-.routine-card:has(.routine-card__link:focus-visible) {
+.routine-card:has(.routine-card__link:focus-visible),
+.exercise-card:has(.exercise-card__link:focus-visible) {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
 }
@@ -1016,12 +1021,15 @@ h3 {
   padding-bottom: env(safe-area-inset-bottom);
   background: var(--color-secondary);
 }
+/* Cuatro pestañas de igual ancho: a 320 px son de 80 px (la más larga, "Ejercicios", mide unos 76 px) y 48 px de alto. */
 .bottom-nav a,
 .bottom-nav .btn--ghost {
+  flex: 1 1 0;
   display: inline-flex;
   align-items: center;
-  min-height: var(--touch-min);
-  padding: 0 var(--space-4);
+  justify-content: center;
+  min-height: var(--touch-target);
+  padding: 0 var(--space-1);
   color: var(--color-on-secondary);
   text-decoration: none;
   font-weight: 600;

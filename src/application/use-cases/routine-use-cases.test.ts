@@ -47,7 +47,7 @@ function useCases(list: Routine[] = [], over: Partial<RoutineRepository> = {}, c
     routines,
     ...createRoutineUseCases({
       routines,
-      catalog: { search: async () => [bench], create: async () => bench, ...catalog },
+      catalog: { search: async () => [bench], create: async () => bench, listMine: async () => [], ...catalog },
       today: () => '2026-12-14',
     }),
   }
@@ -203,5 +203,16 @@ describe('createRoutineUseCases', () => {
     expect(error).toBeInstanceOf(InvalidExerciseDraftError)
     expect((error as InvalidExerciseDraftError).errors).toEqual({ name: 'required' })
     expect(create).not.toHaveBeenCalled()
+  })
+
+  it('mis ejercicios vienen ordenados por nombre', async () => {
+    const own = (name: string, published: boolean) => ({ ...bench, id: name, name, published })
+    const listMine = vi.fn(async () => [own('Remo Gironda', true), own('curl martillo', false), own('Abducción', false)])
+    const mine = await useCases([], {}, { listMine }).listMyExercises()
+    expect(mine.map((e) => [e.name, e.published])).toEqual([
+      ['Abducción', false],
+      ['curl martillo', false],
+      ['Remo Gironda', true],
+    ])
   })
 })
