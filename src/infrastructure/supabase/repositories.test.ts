@@ -360,7 +360,7 @@ describe('createSupabaseCatalog', () => {
 
   it('sin equipamiento manda null', async () => {
     const { db } = fakeQuery({ data: exercise, error: null })
-    const rpc = vi.fn(async () => ({ data: 'e9', error: null }))
+    const rpc = vi.fn(async () => ({ data: exercise, error: null }))
     await createSupabaseCatalog(Object.assign(db, { rpc })).create({
       name: 'Remo con banda',
       muscleGroups: [],
