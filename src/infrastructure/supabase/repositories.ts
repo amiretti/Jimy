@@ -11,6 +11,7 @@ import type {
 import { unwrap } from './client'
 import {
   toExercise,
+  toOwnExercise,
   toPerformance,
   toRoutine,
   toRoutinePayload,
@@ -18,6 +19,7 @@ import {
   toSession,
   toSetLog,
   type ExerciseRow,
+  type OwnExerciseRow,
   type RoutineRow,
   type SessionRow,
   type SetLogRow,
@@ -25,6 +27,8 @@ import {
 
 const ROUTINE_SELECT =
   'id, number, name, started_on, ended_on, trainer, goal, notes, active, deleted_at, routine_days ( id, label, position, routine_items ( * ) )'
+
+const OWN_EXERCISE_SELECT = 'id, name, slug, aliases, muscle_groups, equipment, default_load_type, instructions, published_at'
 
 /** Los ids de la base son UUID: un id con otro formato no puede existir. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -255,6 +259,20 @@ export function createSupabaseCatalog(db: SupabaseClient): ExerciseCatalog {
         }),
       ) as ExerciseRow
       return toExercise(row)
+    },
+    async listMine() {
+      // Las políticas dejan leer los publicados y los propios (al admin, todos): el autor se filtra acá.
+      const { data } = await db.auth.getUser()
+      if (!data.user) throw new Error('No hay una sesión iniciada.')
+      const rows = unwrap(
+        await db
+          .from('exercises')
+          .select(OWN_EXERCISE_SELECT)
+          .eq('created_by', data.user.id)
+          .is('deleted_at', null)
+          .returns<OwnExerciseRow[]>(),
+      )
+      return rows.map(toOwnExercise)
     },
   }
 }

@@ -1,6 +1,6 @@
 import type { LoadType, Routine, RoutineItem, Range } from '@domain/routine/routine'
 import type { LastPerformance, Session, SetLog } from '@domain/session/session'
-import type { Exercise } from '@domain/catalog/exercise'
+import type { Exercise, OwnExercise } from '@domain/catalog/exercise'
 import type { DraftDay, DraftItem, RoutineDraft } from '@domain/routine/routine-draft'
 import type { RoutineEdit } from '@domain/routine/routine-edit'
 
@@ -74,6 +74,9 @@ export interface ExerciseRow {
   default_load_type: LoadType
   instructions: string | null
 }
+
+/** Ejercicio propio: además, si está publicado (`published_at` es null mientras no lo publica el admin). */
+export type OwnExerciseRow = ExerciseRow & { published_at: string | null }
 
 const range = (min: number | null, max: number | null): Range | undefined =>
   min === null && max === null ? undefined : { min: min ?? max ?? 0, max: max ?? min ?? 0 }
@@ -220,4 +223,8 @@ export function toExercise(row: ExerciseRow): Exercise {
     defaultLoadType: row.default_load_type,
     instructions: opt(row.instructions),
   }
+}
+
+export function toOwnExercise(row: OwnExerciseRow): OwnExercise {
+  return { ...toExercise(row), published: row.published_at !== null }
 }

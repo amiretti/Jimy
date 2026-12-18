@@ -380,6 +380,55 @@ describe('createSupabaseCatalog', () => {
     ).rejects.toThrow('an exercise needs a name')
     expect(calls).toEqual([])
   })
+
+  /** Sesión de `userId` (o ninguna) para el fake. */
+  const signedIn = (userId: string | null) => ({
+    getUser: async () => ({ data: { user: userId ? { id: userId } : null }, error: null }),
+  })
+
+  it('mis ejercicios trae solo los creados por el usuario y sin eliminar, con su estado de publicación', async () => {
+    // Al admin las políticas le dejan leer todos: sin filtrar por autor vería los de todos los usuarios.
+    const { db, calls } = fakeQuery({
+      data: [
+        { ...exercise, published_at: null },
+        { ...exercise, id: 'e10', name: 'Curl martillo', published_at: '2026-12-17T10:00:00+00:00' },
+      ],
+      error: null,
+    })
+    const mine = await createSupabaseCatalog(Object.assign(db, { auth: signedIn('u1') })).listMine()
+
+    expect(calls).toContainEqual(['from', 'exercises'])
+    expect(calls).toContainEqual(['eq', 'created_by', 'u1'])
+    expect(calls).toContainEqual(['is', 'deleted_at', null])
+    const select = calls.find(([method]) => method === 'select')?.[1] as string
+    expect(select).toContain('published_at')
+    expect(mine.map((e) => [e.id, e.name, e.published])).toEqual([
+      ['e9', 'Remo con banda', false],
+      ['e10', 'Curl martillo', true],
+    ])
+    expect(mine[0]).toEqual({
+      id: 'e9',
+      name: 'Remo con banda',
+      slug: 'remo-con-banda-u-0a1b2c3d',
+      aliases: [],
+      muscleGroups: ['espalda'],
+      equipment: undefined,
+      defaultLoadType: 'band',
+      instructions: undefined,
+      published: false,
+    })
+  })
+
+  it('si la base falla al listar mis ejercicios, el error sube', async () => {
+    const { db } = fakeQuery({ data: null, error: { code: '42501', message: 'permission denied for table exercises' } })
+    await expect(createSupabaseCatalog(Object.assign(db, { auth: signedIn('u1') })).listMine()).rejects.toThrow('permission denied')
+  })
+
+  it('mis ejercicios sin sesión falla sin consultar', async () => {
+    const { db, calls } = fakeQuery({ data: [], error: null })
+    await expect(createSupabaseCatalog(Object.assign(db, { auth: signedIn(null) })).listMine()).rejects.toThrow()
+    expect(calls).toEqual([])
+  })
 })
 
 const ROUTINE_ID = '6f1c2a4e-8b3d-4c5a-9e7f-0a1b2c3d4e5f'

@@ -3,6 +3,7 @@ import {
   EXERCISE_NAME_MAX_LENGTH,
   newExerciseDraft,
   normalizeExerciseDraft,
+  sortExercisesByName,
   validateExerciseDraft,
   type ExerciseDraft,
 } from './exercise'
@@ -52,5 +53,25 @@ describe('normalizeExerciseDraft', () => {
 
   it('no toca el tipo de carga', () => {
     expect(normalizeExerciseDraft(draft({ defaultLoadType: 'band' })).defaultLoadType).toBe('band')
+  })
+})
+
+describe('sortExercisesByName', () => {
+  it('ordena por nombre en español: sin distinguir mayúsculas y con la ñ después de la n', () => {
+    const names = ['remo', 'Ñandú', 'Abdominales', 'nado', 'elevación lateral', 'press']
+    expect(sortExercisesByName(names.map((name) => ({ name }))).map((e) => e.name)).toEqual([
+      'Abdominales',
+      'elevación lateral',
+      'nado',
+      'Ñandú',
+      'press',
+      'remo',
+    ])
+  })
+
+  it('no modifica la lista que recibe', () => {
+    const list = [{ name: 'Sentadilla' }, { name: 'Remo' }]
+    sortExercisesByName(list)
+    expect(list.map((e) => e.name)).toEqual(['Sentadilla', 'Remo'])
   })
 })
