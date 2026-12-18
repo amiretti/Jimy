@@ -143,6 +143,17 @@ describe('ExercisesPage', () => {
     await waitFor(() => expect(document.activeElement).toBe(link))
   })
 
+  it('abrir otra alta limpia el aviso, así el siguiente "Ejercicio creado." se vuelve a anunciar', async () => {
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuevo ejercicio' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Nombre del ejercicio nuevo' }), { target: { value: 'Peso muerto' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Crear ejercicio' }))
+    await screen.findByText('Ejercicio creado.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Nuevo ejercicio' }))
+    expect(screen.queryByText('Ejercicio creado.')).toBeNull()
+  })
+
   it('desde la lista vacía, el primero creado reemplaza el aviso', async () => {
     renderPage({ listMyExercises: async () => [] })
     fireEvent.click(await screen.findByRole('button', { name: 'Nuevo ejercicio' }))

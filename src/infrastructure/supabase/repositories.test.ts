@@ -419,6 +419,11 @@ describe('createSupabaseCatalog', () => {
     })
   })
 
+  it('si la base falla al listar mis ejercicios, el error sube', async () => {
+    const { db } = fakeQuery({ data: null, error: { code: '42501', message: 'permission denied for table exercises' } })
+    await expect(createSupabaseCatalog(Object.assign(db, { auth: signedIn('u1') })).listMine()).rejects.toThrow('permission denied')
+  })
+
   it('mis ejercicios sin sesión falla sin consultar', async () => {
     const { db, calls } = fakeQuery({ data: [], error: null })
     await expect(createSupabaseCatalog(Object.assign(db, { auth: signedIn(null) })).listMine()).rejects.toThrow()

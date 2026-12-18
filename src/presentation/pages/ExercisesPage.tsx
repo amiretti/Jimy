@@ -50,7 +50,11 @@ export function ExercisesPage() {
   }
 
   const openButton = (className: string) => (
-    <button ref={newButton} type="button" className={className} onClick={() => setCreating(true)}>
+    <button ref={newButton} type="button" className={className} onClick={() => {
+        // Se limpia el aviso: si no, el próximo "Ejercicio creado." sería el mismo texto y no se volvería a anunciar.
+        setNotice('')
+        setCreating(true)
+      }}>
       Nuevo ejercicio
     </button>
   )
