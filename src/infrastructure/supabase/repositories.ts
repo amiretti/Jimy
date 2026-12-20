@@ -296,6 +296,8 @@ export function createSupabaseCatalog(db: SupabaseClient): ExerciseCatalog {
             default_load_type: draft.defaultLoadType,
           })
           .eq('id', exerciseId)
+          // Uno eliminado (en otra pestaña, mientras se editaba) no se modifica: ya no está en Mis ejercicios.
+          .is('deleted_at', null)
           .select(OWN_EXERCISE_SELECT)
           .maybeSingle<OwnExerciseRow>(),
       )

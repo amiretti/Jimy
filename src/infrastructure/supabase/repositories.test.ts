@@ -473,6 +473,8 @@ describe('createSupabaseCatalog', () => {
       { name: 'Remo con banda en polea', muscle_groups: ['espalda', 'bíceps'], equipment: 'polea', default_load_type: 'kg' },
     ])
     expect(calls).toContainEqual(['eq', 'id', EXERCISE_ID])
+    // Uno eliminado en otra pestaña mientras se editaba no se modifica: deja de estar en Mis ejercicios.
+    expect(calls).toContainEqual(['is', 'deleted_at', null])
     expect(calls.find(([method]) => method === 'select')?.[1]).toContain('published_at')
     expect(updated).toEqual(
       expect.objectContaining({ id: EXERCISE_ID, name: 'Remo con banda en polea', equipment: 'polea', published: false }),
