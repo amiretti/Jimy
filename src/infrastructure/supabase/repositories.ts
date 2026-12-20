@@ -303,5 +303,21 @@ export function createSupabaseCatalog(db: SupabaseClient): ExerciseCatalog {
       )
       return row ? toOwnExercise(row) : null
     },
+    async delete(exerciseId) {
+      if (!UUID.test(exerciseId)) return false
+      // Borrado lógico: la fila queda, así las rutinas y el historial que la usan la siguen leyendo. Como en update, las
+      // políticas solo dejan tocar uno propio sin publicar; si no, ninguna fila cambia y maybeSingle da null.
+      const row = unwrap(
+        await db
+          .from('exercises')
+          .update({ deleted_at: new Date().toISOString() })
+          .eq('id', exerciseId)
+          // Uno ya eliminado (en otra pestaña) conserva la fecha en que se eliminó.
+          .is('deleted_at', null)
+          .select('id')
+          .maybeSingle<{ id: string }>(),
+      )
+      return row !== null
+    },
   }
 }

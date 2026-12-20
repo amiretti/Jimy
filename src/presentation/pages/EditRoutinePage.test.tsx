@@ -89,7 +89,7 @@ function renderPage({ source = routine, get, update = async () => {}, entry = '/
       await update()
     },
   } as unknown as RoutineRepository
-  const routines = createRoutineUseCases({ routines: repo, catalog: { search: async () => [], create: () => Promise.reject(new Error('sin uso en este test')), listMine: async () => [], getMine: async () => null, update: async () => null }, today: () => '2026-12-15' })
+  const routines = createRoutineUseCases({ routines: repo, catalog: { search: async () => [], create: () => Promise.reject(new Error('sin uso en este test')), listMine: async () => [], getMine: async () => null, update: async () => null, delete: async () => false }, today: () => '2026-12-15' })
   const view = render(
     <ServicesProvider services={{ routines } as unknown as Services}>
       <MemoryRouter initialEntries={[entry]}>

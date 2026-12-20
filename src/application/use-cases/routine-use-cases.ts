@@ -42,7 +42,7 @@ export class InvalidExerciseDraftError extends Error {
   }
 }
 
-/** El ejercicio ya no lo puede modificar el usuario: está publicado (solo el admin), eliminado o no es suyo. */
+/** El ejercicio ya no lo puede modificar ni eliminar el usuario: está publicado (solo el admin), eliminado o no es suyo. */
 export class ExerciseNotEditableError extends Error {
   constructor() {
     super('El ejercicio no se puede modificar.')
@@ -124,6 +124,11 @@ export function createRoutineUseCases({ routines, catalog, today }: RoutineDeps)
       const updated = await catalog.update(exerciseId, exercise)
       if (!updated) throw new ExerciseNotEditableError()
       return updated
+    },
+
+    /** Elimina (lógico) un ejercicio propio sin publicar: las rutinas y el historial que lo usan lo siguen mostrando. */
+    deleteExercise: async (exerciseId: string): Promise<void> => {
+      if (!(await catalog.delete(exerciseId))) throw new ExerciseNotEditableError()
     },
   }
 }

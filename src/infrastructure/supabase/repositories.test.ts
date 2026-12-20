@@ -506,6 +506,34 @@ describe('createSupabaseCatalog', () => {
     const { db } = fakeQuery({ data: null, error: { code: '23514', message: 'new row violates check constraint' } })
     await expect(createSupabaseCatalog(db).update(EXERCISE_ID, newDraft)).rejects.toThrow('violates check constraint')
   })
+
+  it('eliminar completa deleted_at y no borra la fila', async () => {
+    const { db, calls } = fakeQuery({ data: { id: EXERCISE_ID }, error: null })
+    expect(await createSupabaseCatalog(db).delete(EXERCISE_ID)).toBe(true)
+    expect(calls).toContainEqual(['from', 'exercises'])
+    expect(calls).toContainEqual(['update', { deleted_at: expect.any(String) as string }])
+    expect(calls).toContainEqual(['eq', 'id', EXERCISE_ID])
+    // Uno ya eliminado (en otra pestaña) no cambia: conserva la fecha en que se eliminó.
+    expect(calls).toContainEqual(['is', 'deleted_at', null])
+    expect(calls).toContainEqual(['maybeSingle'])
+    expect(calls.map(([method]) => method)).not.toContain('delete')
+  })
+
+  it('si las políticas no lo dejan eliminar (publicado, ajeno o ya eliminado), no cambia ninguna fila', async () => {
+    const { db } = fakeQuery({ data: null, error: null })
+    expect(await createSupabaseCatalog(db).delete(EXERCISE_ID)).toBe(false)
+  })
+
+  it('eliminar con un id que no es un UUID no consulta', async () => {
+    const { db, calls } = fakeQuery({ data: null, error: null })
+    expect(await createSupabaseCatalog(db).delete('abc')).toBe(false)
+    expect(calls).toEqual([])
+  })
+
+  it('si la base falla al eliminar, el error sube', async () => {
+    const { db } = fakeQuery({ data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } })
+    await expect(createSupabaseCatalog(db).delete(EXERCISE_ID)).rejects.toThrow('statement timeout')
+  })
 })
 
 const ROUTINE_ID = '6f1c2a4e-8b3d-4c5a-9e7f-0a1b2c3d4e5f'
