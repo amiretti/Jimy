@@ -1,15 +1,23 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { sortExercisesByName, type Exercise, type OwnExercise } from '@domain/catalog/exercise'
 import { useServices } from '../hooks/services'
 import { useAsync } from '../hooks/use-async'
 import { CardSkeleton, Loading } from '../components/Skeleton'
 import { NewExerciseForm } from '../components/NewExerciseForm'
 
+/** Clave del `state` de la navegación con el aviso que se anuncia al llegar (por ejemplo, "Ejercicio modificado."). */
+export const EXERCISES_NOTICE = 'notice'
+
+function noticeFrom(state: unknown): string {
+  const notice = (state as Record<string, unknown> | null)?.[EXERCISES_NOTICE]
+  return typeof notice === 'string' ? notice : ''
+}
+
 /**
  * Mis ejercicios: los que creó el usuario, por nombre, con su estado en texto ("Sin publicar" o "Publicado").
- * Cada tarjeta abre el detalle del ejercicio. "Nuevo ejercicio" abre el alta en el lugar; sin ejercicios es la acción
- * principal y queda junto al aviso.
+ * Cada tarjeta abre el detalle del ejercicio y, si no está publicado, ofrece modificarlo. "Nuevo ejercicio" abre el alta
+ * en el lugar; sin ejercicios es la acción principal y queda junto al aviso.
  */
 export function ExercisesPage() {
   const { routines } = useServices()
@@ -17,7 +25,18 @@ export function ExercisesPage() {
   // Los creados acá entran a la lista sin volver a pedirla.
   const [created, setCreated] = useState<readonly OwnExercise[]>([])
   const [creating, setCreating] = useState(false)
-  const [notice, setNotice] = useState('')
+  const location = useLocation()
+  const navigate = useNavigate()
+  // El aviso se lee una vez al llegar y se saca del historial, para que recargar o volver no lo repita.
+  const [notice, setNotice] = useState(() => noticeFrom(location.state))
+  // Solo se saca el aviso: cualquier otro estado de la navegación queda como estaba.
+  const hasNotice = noticeFrom(location.state) !== ''
+  useEffect(() => {
+    if (!hasNotice) return
+    const rest = { ...(location.state as Record<string, unknown>) }
+    delete rest[EXERCISES_NOTICE]
+    navigate(location.pathname, { replace: true, state: Object.keys(rest).length > 0 ? rest : null })
+  }, [hasNotice, location.pathname, location.state, navigate])
   const [lastCreatedId, setLastCreatedId] = useState<string>()
   const newButton = useRef<HTMLButtonElement>(null)
   const createdLink = useRef<HTMLAnchorElement>(null)
@@ -65,10 +84,16 @@ export function ExercisesPage() {
         <h1>Mis ejercicios</h1>
         {state.status === 'ready' && !empty && !creating && openButton('btn btn--secondary')}
       </div>
+      {/* La región existe desde el principio y el texto entra cuando termina la carga, para que se anuncie. */}
       <p className="notice" aria-live="polite">
-        {notice}
+        {state.status === 'loading' ? '' : notice}
       </p>
-      {creating && <NewExerciseForm initialName="" submitLabel="Crear ejercicio" onCreated={onCreated} onCancel={onCancel} />}
+      {creating && (
+        // `.form` da a los campos la altura táctil y el estilo de los demás formularios.
+        <div className="form">
+          <NewExerciseForm initialName="" submitLabel="Crear ejercicio" onCreated={onCreated} onCancel={onCancel} />
+        </div>
+      )}
       {state.status === 'loading' && (
         <Loading label="Cargando tus ejercicios…">
           <div className="items">
@@ -104,7 +129,10 @@ interface ExerciseItemProps {
   readonly linkRef?: Ref<HTMLAnchorElement>
 }
 
-/** Tarjeta entera como link al detalle; el estado describe el link, así se oye al recorrerlos. */
+/**
+ * Tarjeta entera como link al detalle; el estado describe el link, así se oye al recorrerlos. Uno publicado ya no lo
+ * modifica su autor (solo el admin), así que "Modificar" va solo en los sin publicar.
+ */
 function ExerciseItem({ exercise, linkRef }: ExerciseItemProps) {
   const statusId = useId()
   const details = [exercise.muscleGroups.join(', '), exercise.equipment ?? ''].filter((part) => part !== '')
@@ -126,6 +154,13 @@ function ExerciseItem({ exercise, linkRef }: ExerciseItemProps) {
         </span>
       </div>
       {details.length > 0 && <p className="card__prescription">{details.join(' · ')}</p>}
+      {!exercise.published && (
+        <div className="exercise-card__actions">
+          <Link to={`/ejercicios/${encodeURIComponent(exercise.id)}/editar`} className="btn btn--link exercise-card__action">
+            Modificar{' '}<span className="visually-hidden">{exercise.name}</span>
+          </Link>
+        </div>
+      )}
     </li>
   )
 }

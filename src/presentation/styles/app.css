@@ -840,7 +840,8 @@ h3 {
 }
 /* Acciones de la tarjeta: por encima del link que la cubre, neutras (volt es solo de la acción principal)
    y de 48 px. La confirmación de eliminar ocupa todo el ancho debajo de los botones. */
-.routine-card__actions {
+.routine-card__actions,
+.exercise-card__actions {
   position: relative;
   z-index: 1;
   display: flex;
@@ -853,7 +854,8 @@ h3 {
 .routine-card__delete {
   display: contents;
 }
-.routine-card__action {
+.routine-card__action,
+.exercise-card__action {
   flex: 1 1 8rem;
   min-height: var(--touch-target);
 }

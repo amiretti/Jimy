@@ -20,6 +20,15 @@ const services = {
     newRoutineDraft: async () => newRoutineDraft(4, '2026-12-14'),
     listRoutines: async () => [],
     listMyExercises: async () => [],
+    getMyExercise: async () => ({
+      id: 'e1',
+      name: 'Curl martillo',
+      slug: 'curl-martillo-u-0a1b2c3d',
+      aliases: [],
+      muscleGroups: [],
+      defaultLoadType: 'kg',
+      published: false,
+    }),
   },
 } as unknown as Services
 
@@ -69,6 +78,13 @@ describe('App', () => {
     expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Mis rutinas')
     expect(within(nav).getByRole('link', { name: 'Rutinas' }).getAttribute('aria-current')).toBe('page')
     expect(within(nav).getByRole('link', { name: 'Ejercicios' }).getAttribute('aria-current')).toBeNull()
+  })
+
+  it('/ejercicios/:exerciseId/editar abre la edición del ejercicio, con la pestaña Ejercicios marcada', async () => {
+    renderApp('/ejercicios/e1/editar')
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Modificar ejercicio')
+    const nav = screen.getByRole('navigation', { name: 'Principal' })
+    expect(within(nav).getByRole('link', { name: 'Ejercicios' }).getAttribute('aria-current')).toBe('page')
   })
 
   it('/rutinas/nueva abre el formulario de una rutina nueva', async () => {
