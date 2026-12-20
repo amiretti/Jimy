@@ -83,4 +83,11 @@ export interface ExerciseCatalog {
   create(draft: ExerciseDraft): Promise<Exercise>
   /** Los que creó el usuario logueado, sin los eliminados, publicados o no. */
   listMine(): Promise<OwnExercise[]>
+  /** Uno de los que creó el usuario logueado, sin eliminar; `null` si no existe o no es suyo. */
+  getMine(exerciseId: string): Promise<OwnExercise | null>
+  /**
+   * Cambia los datos editables (no el slug) y devuelve cómo quedó; `null` si no se pudo modificar porque no existe o
+   * ya no lo puede modificar (publicado o ajeno: solo el admin).
+   */
+  update(exerciseId: string, draft: ExerciseDraft): Promise<OwnExercise | null>
 }

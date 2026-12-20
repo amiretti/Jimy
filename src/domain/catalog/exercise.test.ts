@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   EXERCISE_NAME_MAX_LENGTH,
+  exerciseDraftFrom,
   newExerciseDraft,
   normalizeExerciseDraft,
   sortExercisesByName,
@@ -19,6 +20,27 @@ describe('newExerciseDraft', () => {
       defaultLoadType: 'kg',
     })
     expect(newExerciseDraft().name).toBe('')
+  })
+})
+
+describe('exerciseDraftFrom', () => {
+  it('arranca con los datos del ejercicio, para modificarlo', () => {
+    expect(
+      exerciseDraftFrom({
+        id: 'e1',
+        name: 'Curl martillo',
+        slug: 'curl-martillo-u-0a1b2c3d',
+        aliases: [],
+        muscleGroups: ['bíceps', 'antebrazo'],
+        equipment: 'mancuernas',
+        defaultLoadType: 'band',
+      }),
+    ).toEqual({ name: 'Curl martillo', muscleGroups: ['bíceps', 'antebrazo'], equipment: 'mancuernas', defaultLoadType: 'band' })
+  })
+
+  it('sin equipamiento lo deja vacío, como en el alta', () => {
+    const draft = exerciseDraftFrom({ id: 'e1', name: 'Plancha', slug: 'plancha', aliases: [], muscleGroups: [], defaultLoadType: 'time' })
+    expect(draft.equipment).toBe('')
   })
 })
 

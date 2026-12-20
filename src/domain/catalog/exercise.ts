@@ -39,7 +39,7 @@ export function toSlug(name: string): string {
 /** Largo máximo del nombre de un ejercicio, sin contar los espacios de los bordes. */
 export const EXERCISE_NAME_MAX_LENGTH = 80
 
-/** Ejercicio propio antes de crearlo: lo que carga el usuario en el formulario. */
+/** Ejercicio propio antes de crearlo o modificarlo: lo que carga el usuario en el formulario. */
 export interface ExerciseDraft {
   readonly name: string
   readonly muscleGroups: readonly string[]
@@ -57,7 +57,17 @@ export function newExerciseDraft(name = ''): ExerciseDraft {
   return { name, muscleGroups: [], equipment: '', defaultLoadType: 'kg' }
 }
 
-/** Reglas para crear un ejercicio: nombre obligatorio y de largo acotado. */
+/** Borrador para modificar un ejercicio existente: sus datos editables (el slug no cambia). */
+export function exerciseDraftFrom(exercise: Exercise): ExerciseDraft {
+  return {
+    name: exercise.name,
+    muscleGroups: [...exercise.muscleGroups],
+    equipment: exercise.equipment ?? '',
+    defaultLoadType: exercise.defaultLoadType,
+  }
+}
+
+/** Reglas para crear o modificar un ejercicio: nombre obligatorio y de largo acotado. */
 export function validateExerciseDraft(draft: ExerciseDraft): ExerciseDraftErrors {
   const name = draft.name.trim()
   if (name === '') return { name: 'required' }

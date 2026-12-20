@@ -15,6 +15,7 @@ import {
   type Exercise,
   type ExerciseDraft,
   type ExerciseDraftErrors,
+  type OwnExercise,
 } from '@domain/catalog/exercise'
 import type { ExerciseCatalog, RoutineRepository } from '../ports/ports'
 
@@ -33,11 +34,19 @@ export class InvalidRoutineDraftError extends Error {
   }
 }
 
-/** El ejercicio no cumple las reglas para crearse; `errors` dice qué campo falla. */
+/** El ejercicio no cumple las reglas para crearse o modificarse; `errors` dice qué campo falla. */
 export class InvalidExerciseDraftError extends Error {
   constructor(readonly errors: ExerciseDraftErrors) {
     super('El ejercicio tiene datos inválidos.')
     this.name = 'InvalidExerciseDraftError'
+  }
+}
+
+/** El ejercicio ya no lo puede modificar el usuario: está publicado (solo el admin) o no es suyo. */
+export class ExerciseNotEditableError extends Error {
+  constructor() {
+    super('El ejercicio no se puede modificar.')
+    this.name = 'ExerciseNotEditableError'
   }
 }
 
@@ -100,6 +109,22 @@ export function createRoutineUseCases({ routines, catalog, today }: RoutineDeps)
 
     /** Mis ejercicios (los propios, sin los eliminados), por nombre. */
     listMyExercises: async () => sortExercisesByName(await catalog.listMine()),
+
+    /** Uno de mis ejercicios, para modificarlo; `null` si no existe o no es mío. */
+    getMyExercise: (exerciseId: string) => catalog.getMine(exerciseId),
+
+    /**
+     * Modifica un ejercicio propio con las mismas reglas que el alta. El historial y el buscador lo leen por id, así que
+     * el cambio se ve en todos lados; los ítems de las rutinas conservan su propio nombre.
+     */
+    updateExercise: async (exerciseId: string, draft: ExerciseDraft): Promise<OwnExercise> => {
+      const exercise = normalizeExerciseDraft(draft)
+      const errors = validateExerciseDraft(exercise)
+      if (hasErrors(errors)) throw new InvalidExerciseDraftError(errors)
+      const updated = await catalog.update(exerciseId, exercise)
+      if (!updated) throw new ExerciseNotEditableError()
+      return updated
+    },
   }
 }
 

@@ -4,7 +4,7 @@ import { newRoutineDraft, type RoutineDraft } from '@domain/routine/routine-draf
 import { draftForEdit, type RoutineEdit } from '@domain/routine/routine-edit'
 import { newExerciseDraft, type Exercise } from '@domain/catalog/exercise'
 import type { ExerciseCatalog, RoutineRepository } from '../ports/ports'
-import { createRoutineUseCases, InvalidExerciseDraftError, InvalidRoutineDraftError } from './routine-use-cases'
+import { createRoutineUseCases, ExerciseNotEditableError, InvalidExerciseDraftError, InvalidRoutineDraftError } from './routine-use-cases'
 
 const routine = (number: number, over: Partial<Routine> = {}): Routine => ({
   id: `r${number}`,
@@ -47,7 +47,14 @@ function useCases(list: Routine[] = [], over: Partial<RoutineRepository> = {}, c
     routines,
     ...createRoutineUseCases({
       routines,
-      catalog: { search: async () => [bench], create: async () => bench, listMine: async () => [], ...catalog },
+      catalog: {
+        search: async () => [bench],
+        create: async () => bench,
+        listMine: async () => [],
+        getMine: async () => null,
+        update: async () => null,
+        ...catalog,
+      },
       today: () => '2026-12-14',
     }),
   }
@@ -203,6 +210,49 @@ describe('createRoutineUseCases', () => {
     expect(error).toBeInstanceOf(InvalidExerciseDraftError)
     expect((error as InvalidExerciseDraftError).errors).toEqual({ name: 'required' })
     expect(create).not.toHaveBeenCalled()
+  })
+
+  it('trae uno de mis ejercicios para modificarlo, o null si no es mío o no existe', async () => {
+    const own = { ...bench, published: false }
+    const getMine = vi.fn(async (id: string) => (id === 'e1' ? own : null))
+    const { getMyExercise } = useCases([], {}, { getMine })
+    expect(await getMyExercise('e1')).toBe(own)
+    expect(await getMyExercise('otro')).toBeNull()
+  })
+
+  it('modifica un ejercicio propio con los datos limpios y devuelve cómo quedó', async () => {
+    const updated = { ...bench, name: 'Remo con banda', published: false }
+    const update = vi.fn(async () => updated)
+    const result = await useCases([], {}, { update }).updateExercise('e1', {
+      name: '  Remo con banda ',
+      muscleGroups: [' espalda', '', 'Espalda', 'bíceps '],
+      equipment: ' banda ',
+      defaultLoadType: 'band',
+    })
+    expect(result).toBe(updated)
+    expect(update).toHaveBeenCalledWith('e1', {
+      name: 'Remo con banda',
+      muscleGroups: ['espalda', 'bíceps'],
+      equipment: 'banda',
+      defaultLoadType: 'band',
+    })
+  })
+
+  it('no modifica un ejercicio con datos inválidos y devuelve los errores por campo', async () => {
+    const update = vi.fn(async () => null)
+    const error = await useCases([], {}, { update })
+      .updateExercise('e1', newExerciseDraft('   '))
+      .catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(InvalidExerciseDraftError)
+    expect((error as InvalidExerciseDraftError).errors).toEqual({ name: 'required' })
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('si la base no lo deja modificar (publicado o ajeno), lo dice con su propio error', async () => {
+    const error = await useCases([], {}, { update: async () => null })
+      .updateExercise('e1', newExerciseDraft('Remo con banda'))
+      .catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ExerciseNotEditableError)
   })
 
   it('mis ejercicios vienen ordenados por nombre', async () => {

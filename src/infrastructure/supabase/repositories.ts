@@ -240,6 +240,16 @@ export function createSupabaseBodyWeights(db: SupabaseClient): BodyWeightReposit
 }
 
 export function createSupabaseCatalog(db: SupabaseClient): ExerciseCatalog {
+  // Las políticas dejan leer los publicados y los propios (al admin, todos): el autor se filtra en la consulta.
+  // Se pide primero el usuario y después se arma la consulta: el builder es thenable, devolverlo de una función async
+  // lo ejecutaría.
+  async function currentUserId() {
+    const { data } = await db.auth.getUser()
+    if (!data.user) throw new Error('No hay una sesión iniciada.')
+    return data.user.id
+  }
+  const selectMine = (userId: string) =>
+    db.from('exercises').select(OWN_EXERCISE_SELECT).eq('created_by', userId).is('deleted_at', null)
   return {
     async search(query, limit = 20) {
       const rows = unwrap(await db.rpc('search_exercises', { q: query, max_results: limit })) as ExerciseRow[]
@@ -261,18 +271,35 @@ export function createSupabaseCatalog(db: SupabaseClient): ExerciseCatalog {
       return toExercise(row)
     },
     async listMine() {
-      // Las políticas dejan leer los publicados y los propios (al admin, todos): el autor se filtra acá.
-      const { data } = await db.auth.getUser()
-      if (!data.user) throw new Error('No hay una sesión iniciada.')
-      const rows = unwrap(
+      const rows = unwrap(await selectMine(await currentUserId()).returns<OwnExerciseRow[]>())
+      return rows.map(toOwnExercise)
+    },
+    async getMine(exerciseId) {
+      // Un id mal formado (por ejemplo, tipeado en la URL) haría fallar la consulta: es un ejercicio que no existe.
+      if (!UUID.test(exerciseId)) return null
+      const userId = await currentUserId()
+      const row = unwrap(await selectMine(userId).eq('id', exerciseId).maybeSingle<OwnExerciseRow>())
+      return row ? toOwnExercise(row) : null
+    },
+    async update(exerciseId, draft) {
+      if (!UUID.test(exerciseId)) return null
+      // El slug no se manda: identifica al ejercicio y conserva su sufijo de propio. Las políticas solo dejan modificar
+      // uno propio sin publicar (al admin, cualquiera); si no, el update no ve la fila y no cambia nada: sin filas, sin
+      // error. maybeSingle lo devuelve como null, en vez del PGRST116 de single, que no se distingue de otros errores.
+      const row = unwrap(
         await db
           .from('exercises')
+          .update({
+            name: draft.name,
+            muscle_groups: draft.muscleGroups,
+            equipment: draft.equipment || null,
+            default_load_type: draft.defaultLoadType,
+          })
+          .eq('id', exerciseId)
           .select(OWN_EXERCISE_SELECT)
-          .eq('created_by', data.user.id)
-          .is('deleted_at', null)
-          .returns<OwnExerciseRow[]>(),
+          .maybeSingle<OwnExerciseRow>(),
       )
-      return rows.map(toOwnExercise)
+      return row ? toOwnExercise(row) : null
     },
   }
 }
