@@ -320,6 +320,7 @@ describe('createSupabaseRoutines', () => {
 })
 
 describe('createSupabaseCatalog', () => {
+  const newDraft = { name: 'Remo con banda', muscleGroups: [], equipment: '', defaultLoadType: 'kg' } as const
   const exercise: ExerciseRow = {
     id: 'e9',
     name: 'Remo con banda',
@@ -429,6 +430,82 @@ describe('createSupabaseCatalog', () => {
     await expect(createSupabaseCatalog(Object.assign(db, { auth: signedIn(null) })).listMine()).rejects.toThrow()
     expect(calls).toEqual([])
   })
+
+  const EXERCISE_ID = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
+
+  it('uno de mis ejercicios se busca por id, entre los creados por el usuario y sin eliminar', async () => {
+    const { db, calls } = fakeQuery({ data: { ...exercise, id: EXERCISE_ID, published_at: null }, error: null })
+    const mine = await createSupabaseCatalog(Object.assign(db, { auth: signedIn('u1') })).getMine(EXERCISE_ID)
+
+    expect(calls).toContainEqual(['from', 'exercises'])
+    expect(calls).toContainEqual(['eq', 'id', EXERCISE_ID])
+    expect(calls).toContainEqual(['eq', 'created_by', 'u1'])
+    expect(calls).toContainEqual(['is', 'deleted_at', null])
+    expect(calls).toContainEqual(['maybeSingle'])
+    expect(calls.find(([method]) => method === 'select')?.[1]).toContain('published_at')
+    expect(mine).toEqual(expect.objectContaining({ id: EXERCISE_ID, name: 'Remo con banda', published: false }))
+  })
+
+  it('si no es mío, no existe o el id no es un UUID, no hay ejercicio', async () => {
+    const { db } = fakeQuery({ data: null, error: null })
+    expect(await createSupabaseCatalog(Object.assign(db, { auth: signedIn('u1') })).getMine(EXERCISE_ID)).toBeNull()
+
+    const bad = fakeQuery({ data: null, error: { code: '22P02', message: 'invalid input syntax for type uuid' } })
+    expect(await createSupabaseCatalog(Object.assign(bad.db, { auth: signedIn('u1') })).getMine('abc')).toBeNull()
+    expect(bad.calls).toEqual([])
+  })
+
+  it('modificar manda solo los datos editables, sin el slug, y devuelve cómo quedó', async () => {
+    const { db, calls } = fakeQuery({
+      data: { ...exercise, id: EXERCISE_ID, name: 'Remo con banda en polea', equipment: 'polea', published_at: null },
+      error: null,
+    })
+    const updated = await createSupabaseCatalog(db).update(EXERCISE_ID, {
+      name: 'Remo con banda en polea',
+      muscleGroups: ['espalda', 'bíceps'],
+      equipment: 'polea',
+      defaultLoadType: 'kg',
+    })
+
+    expect(calls).toContainEqual(['from', 'exercises'])
+    expect(calls).toContainEqual([
+      'update',
+      { name: 'Remo con banda en polea', muscle_groups: ['espalda', 'bíceps'], equipment: 'polea', default_load_type: 'kg' },
+    ])
+    expect(calls).toContainEqual(['eq', 'id', EXERCISE_ID])
+    // Uno eliminado en otra pestaña mientras se editaba no se modifica: deja de estar en Mis ejercicios.
+    expect(calls).toContainEqual(['is', 'deleted_at', null])
+    expect(calls.find(([method]) => method === 'select')?.[1]).toContain('published_at')
+    expect(updated).toEqual(
+      expect.objectContaining({ id: EXERCISE_ID, name: 'Remo con banda en polea', equipment: 'polea', published: false }),
+    )
+  })
+
+  it('modificar sin equipamiento manda null', async () => {
+    const { db, calls } = fakeQuery({ data: { ...exercise, id: EXERCISE_ID, published_at: null }, error: null })
+    await createSupabaseCatalog(db).update(EXERCISE_ID, { name: 'Remo', muscleGroups: [], equipment: '', defaultLoadType: 'band' })
+    expect(calls).toContainEqual(['update', { name: 'Remo', muscle_groups: [], equipment: null, default_load_type: 'band' }])
+  })
+
+  it('si las políticas no lo dejan modificar (publicado o ajeno), no cambia ninguna fila y no hay ejercicio', async () => {
+    // Con RLS, el update no ve la fila: 0 filas, sin error. Con maybeSingle eso llega como null, no como PGRST116.
+    const { db, calls } = fakeQuery({ data: null, error: null })
+    const updated = await createSupabaseCatalog(db).update(EXERCISE_ID, newDraft)
+    expect(updated).toBeNull()
+    expect(calls).toContainEqual(['maybeSingle'])
+    expect(calls).not.toContainEqual(['single'])
+  })
+
+  it('modificar con un id que no es un UUID no consulta y no hay ejercicio', async () => {
+    const { db, calls } = fakeQuery({ data: null, error: { code: '22P02', message: 'invalid input syntax for type uuid' } })
+    expect(await createSupabaseCatalog(db).update('abc', newDraft)).toBeNull()
+    expect(calls).toEqual([])
+  })
+
+  it('si la base falla al modificar, el error sube', async () => {
+    const { db } = fakeQuery({ data: null, error: { code: '23514', message: 'new row violates check constraint' } })
+    await expect(createSupabaseCatalog(db).update(EXERCISE_ID, newDraft)).rejects.toThrow('violates check constraint')
+  })
 })
 
 const ROUTINE_ID = '6f1c2a4e-8b3d-4c5a-9e7f-0a1b2c3d4e5f'
@@ -452,7 +529,7 @@ function fakeQuery(result: { data: unknown; error: { code: string; message: stri
   const builder: Record<string, unknown> = {
     then: (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve),
   }
-  for (const method of ['select', 'eq', 'is', 'not', 'order', 'returns', 'maybeSingle', 'single']) {
+  for (const method of ['select', 'update', 'eq', 'is', 'not', 'order', 'returns', 'maybeSingle', 'single']) {
     builder[method] = (...args: unknown[]) => {
       calls.push([method, ...args])
       return builder
