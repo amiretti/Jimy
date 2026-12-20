@@ -104,7 +104,7 @@ describe('accesibilidad (axe-core)', () => {
     expect(await violations(container)).toEqual([])
   })
 
-  it('mis ejercicios, con la lista y con el alta abierta', async () => {
+  it('mis ejercicios, con la lista, el alta abierta y la confirmación de eliminar con su error', async () => {
     const own = { slug: 'x', aliases: [], defaultLoadType: 'kg' as const }
     const exercises = {
       routines: {
@@ -112,6 +112,9 @@ describe('accesibilidad (axe-core)', () => {
           { ...own, id: 'e1', name: 'Curl martillo', muscleGroups: ['bíceps'], equipment: 'mancuernas', published: false },
           { ...own, id: 'e2', name: 'Remo Gironda', muscleGroups: [], published: true },
         ],
+        deleteExercise: async () => {
+          throw new Error('sin red')
+        },
       },
     } as unknown as Services
     const { container } = render(
@@ -123,6 +126,11 @@ describe('accesibilidad (axe-core)', () => {
     )
     expect(await violations(container)).toEqual([]) // en carga
     fireEvent.click(await screen.findByRole('button', { name: 'Nuevo ejercicio' }))
+    expect(await violations(container)).toEqual([])
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar Curl martillo' }))
+    expect(await violations(container)).toEqual([])
+    fireEvent.click(screen.getByRole('button', { name: 'Sí, eliminar' }))
+    await screen.findByText('No se pudo eliminar el ejercicio. Probá de nuevo.')
     expect(await violations(container)).toEqual([])
   })
 
