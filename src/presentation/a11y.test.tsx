@@ -15,7 +15,8 @@ import { RoutinesPage } from './pages/RoutinesPage'
 import { RoutinePage } from './pages/RoutinePage'
 import { NewRoutinePage } from './pages/NewRoutinePage'
 import { ExercisesPage } from './pages/ExercisesPage'
-import { InvalidRoutineDraftError } from '@application/use-cases/routine-use-cases'
+import { ExerciseEditPage } from './pages/ExerciseEditPage'
+import { ExerciseNotEditableError, InvalidExerciseDraftError, InvalidRoutineDraftError } from '@application/use-cases/routine-use-cases'
 import { draftItemFromExercise, newRoutineDraft } from '@domain/routine/routine-draft'
 
 afterEach(cleanup)
@@ -136,6 +137,62 @@ describe('accesibilidad (axe-core)', () => {
     )
     await screen.findByText('Todavía no creaste ejercicios.')
     expect(await violations(container)).toEqual([])
+  })
+
+  const curl = {
+    id: 'e1',
+    name: 'Curl martillo',
+    slug: 'curl-martillo-u-0a1b2c3d',
+    aliases: [],
+    muscleGroups: ['bíceps'],
+    equipment: 'mancuernas',
+    defaultLoadType: 'kg' as const,
+    published: false,
+  }
+  const renderEdit = (routines: Record<string, unknown>) =>
+    render(
+      <ServicesProvider services={{ routines } as unknown as Services}>
+        <MemoryRouter initialEntries={['/ejercicios/e1/editar']}>
+          <Routes>
+            <Route path="/ejercicios/:exerciseId/editar" element={<ExerciseEditPage />} />
+          </Routes>
+        </MemoryRouter>
+      </ServicesProvider>,
+    )
+
+  it('modificar un ejercicio: en carga, con el formulario y con el error del nombre', async () => {
+    const { container } = renderEdit({
+      getMyExercise: async () => curl,
+      updateExercise: async () => {
+        throw new InvalidExerciseDraftError({ name: 'required' })
+      },
+    })
+    expect(await violations(container)).toEqual([]) // en carga
+    fireEvent.click(await screen.findByRole('button', { name: 'Guardar cambios' }))
+    await screen.findByText('Poné un nombre.')
+    expect(await violations(container)).toEqual([])
+  })
+
+  it('modificar un ejercicio: publicado mientras se editaba', async () => {
+    const { container } = renderEdit({
+      getMyExercise: async () => curl,
+      updateExercise: async () => {
+        throw new ExerciseNotEditableError()
+      },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Guardar cambios' }))
+    await screen.findByRole('alert')
+    expect(await violations(container)).toEqual([])
+  })
+
+  it('modificar un ejercicio: publicado o inexistente', async () => {
+    const published = renderEdit({ getMyExercise: async () => ({ ...curl, published: true }) })
+    await screen.findByText('Este ejercicio ya está publicado: solo lo puede modificar el admin.')
+    expect(await violations(published.container)).toEqual([])
+    cleanup()
+    const missing = renderEdit({ getMyExercise: async () => null })
+    await screen.findByText('No encontramos ese ejercicio.')
+    expect(await violations(missing.container)).toEqual([])
   })
 
   it('detalle de una rutina', async () => {

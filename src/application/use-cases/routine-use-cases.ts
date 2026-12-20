@@ -42,7 +42,7 @@ export class InvalidExerciseDraftError extends Error {
   }
 }
 
-/** El ejercicio ya no lo puede modificar el usuario: está publicado (solo el admin) o no es suyo. */
+/** El ejercicio ya no lo puede modificar el usuario: está publicado (solo el admin), eliminado o no es suyo. */
 export class ExerciseNotEditableError extends Error {
   constructor() {
     super('El ejercicio no se puede modificar.')

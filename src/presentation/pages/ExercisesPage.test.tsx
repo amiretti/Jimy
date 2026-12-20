@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation, type InitialEntry } from 'react-router-dom'
 import type { Exercise, ExerciseDraft, OwnExercise } from '@domain/catalog/exercise'
 import { ServicesProvider, type Services } from '../hooks/services'
 import { ExercisesPage } from './ExercisesPage'
@@ -25,7 +25,12 @@ const mine: OwnExercise[] = [
 
 const never = () => new Promise<never>(() => {})
 
+function HistoryState() {
+  return <p data-testid="historial">{JSON.stringify(useLocation().state)}</p>
+}
+
 function renderPage({
+  entry = '/ejercicios',
   listMyExercises = async (): Promise<OwnExercise[]> => mine,
   createExercise = async (draft: ExerciseDraft): Promise<Exercise> => ({
     id: 'e9',
@@ -36,6 +41,7 @@ function renderPage({
     defaultLoadType: 'kg',
   }),
 }: {
+  entry?: InitialEntry
   listMyExercises?: () => Promise<OwnExercise[]>
   createExercise?: (draft: ExerciseDraft) => Promise<Exercise>
 } = {}) {
@@ -43,8 +49,18 @@ function renderPage({
   const services = { routines: { listMyExercises, createExercise: create } } as unknown as Services
   render(
     <ServicesProvider services={services}>
-      <MemoryRouter>
-        <ExercisesPage />
+      <MemoryRouter initialEntries={[entry]}>
+        <Routes>
+          <Route
+            path="/ejercicios"
+            element={
+              <>
+                <ExercisesPage />
+                <HistoryState />
+              </>
+            }
+          />
+        </Routes>
       </MemoryRouter>
     </ServicesProvider>,
   )
@@ -86,6 +102,24 @@ describe('ExercisesPage', () => {
     renderPage()
     expect((await screen.findByRole('link', { name: 'Curl martillo' })).getAttribute('href')).toBe('/ejercicio/e1')
     expect(screen.getByRole('link', { name: 'Remo Gironda' }).getAttribute('href')).toBe('/ejercicio/e2')
+  })
+
+  it('"Modificar" aparece solo en los sin publicar y abre su edición', async () => {
+    renderPage()
+    await screen.findByRole('list')
+    const edit = within(items()[0]!).getByRole('link', { name: 'Modificar Curl martillo' })
+    expect(edit.getAttribute('href')).toBe('/ejercicios/e1/editar')
+    // Uno publicado ya no lo modifica su autor, solo el admin: no se ofrece la acción.
+    expect(within(items()[1]!).queryByRole('link', { name: /^Modificar/ })).toBeNull()
+    expect(within(items()[1]!).getAllByRole('link')).toHaveLength(1)
+  })
+
+  it('al volver de modificar un ejercicio, lo anuncia y saca solo el aviso del historial', async () => {
+    renderPage({ entry: { pathname: '/ejercicios', state: { notice: 'Ejercicio modificado.', otro: 1 } } })
+    await screen.findByRole('list')
+    expect(screen.getByText('Ejercicio modificado.').getAttribute('aria-live')).toBe('polite')
+    // Recargar o volver a esta entrada no repite el aviso; el resto del estado queda.
+    await waitFor(() => expect(screen.getByTestId('historial').textContent).toBe('{"otro":1}'))
   })
 
   it('mientras carga muestra el skeleton y lo anuncia', () => {

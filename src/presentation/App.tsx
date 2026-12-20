@@ -10,6 +10,7 @@ import { DeletedRoutinesPage } from './pages/DeletedRoutinesPage'
 import { NewRoutinePage } from './pages/NewRoutinePage'
 import { EditRoutinePage } from './pages/EditRoutinePage'
 import { ExercisesPage } from './pages/ExercisesPage'
+import { ExerciseEditPage } from './pages/ExerciseEditPage'
 import { AppHeader } from './components/AppHeader'
 import { Logo } from './components/Logo'
 import { ChartPageSkeleton } from './components/Skeleton'
@@ -55,6 +56,7 @@ export function App() {
             <Route path="/rutinas/:routineId" element={<RoutinePage />} />
             <Route path="/rutinas/:routineId/editar" element={<EditRoutinePage />} />
             <Route path="/ejercicios" element={<ExercisesPage />} />
+            <Route path="/ejercicios/:exerciseId/editar" element={<ExerciseEditPage />} />
             <Route path="/peso" element={<BodyWeightPage />} />
             <Route path="/cuenta" element={<AccountPage user={user} onSignOut={signOut} />} />
           </Routes>
