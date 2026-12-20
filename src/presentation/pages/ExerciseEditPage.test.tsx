@@ -142,11 +142,13 @@ describe('ExerciseEditPage', () => {
     expect(screen.queryByTestId('ejercicios')).toBeNull()
   })
 
-  it('si mientras tanto lo publicaron, lo avisa y no sale de la página', async () => {
+  it('si mientras tanto lo publicaron o lo eliminaron, lo avisa sin suponer cuál de los dos y no sale de la página', async () => {
     renderPage({ updateExercise: () => Promise.reject(new ExerciseNotEditableError()) })
     await screen.findByRole('textbox', { name: 'Nombre' })
     fireEvent.click(saveButton())
-    expect((await screen.findByRole('alert')).textContent).toBe(PUBLISHED)
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Este ejercicio ya no se puede modificar: lo publicaron o lo eliminaron mientras lo editabas.',
+    )
     expect(screen.queryByTestId('ejercicios')).toBeNull()
   })
 

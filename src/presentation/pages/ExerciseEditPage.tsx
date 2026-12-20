@@ -10,6 +10,8 @@ import { EXERCISES_NOTICE } from './ExercisesPage'
 
 const EXERCISES = '/ejercicios'
 const PUBLISHED = 'Este ejercicio ya está publicado: solo lo puede modificar el admin.'
+// Al guardar no se sabe por qué no hubo fila: pudo publicarse o eliminarse mientras se editaba.
+const NO_LONGER_EDITABLE = 'Este ejercicio ya no se puede modificar: lo publicaron o lo eliminaron mientras lo editabas.'
 
 /**
  * Modificar un ejercicio propio sin publicar: nombre, grupos musculares, equipamiento y tipo de carga. El historial lo
@@ -68,7 +70,7 @@ export function ExerciseEditPage() {
         pendingLabel="Guardando…"
         onSubmit={save}
         failureMessage={(err) =>
-          err instanceof ExerciseNotEditableError ? PUBLISHED : 'No se pudieron guardar los cambios. Probá de nuevo.'
+          err instanceof ExerciseNotEditableError ? NO_LONGER_EDITABLE : 'No se pudieron guardar los cambios. Probá de nuevo.'
         }
         onCancel={() => navigate(EXERCISES)}
       />
