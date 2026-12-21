@@ -90,4 +90,10 @@ export interface ExerciseCatalog {
    * ya no lo puede modificar (publicado o ajeno: solo el admin).
    */
   update(exerciseId: string, draft: ExerciseDraft): Promise<OwnExercise | null>
+  /**
+   * Borrado lógico (completa `deleted_at`): deja de verse en el buscador y en Mis ejercicios, pero el historial y las
+   * rutinas lo siguen mostrando. `false` si no se pudo eliminar: no existe, ya estaba eliminado o ya no lo puede
+   * eliminar (publicado o ajeno: solo el admin).
+   */
+  delete(exerciseId: string): Promise<boolean>
 }

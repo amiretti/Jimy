@@ -561,7 +561,7 @@ h3 {
 }
 
 /* Ejercicios de un día: plegados muestran la prescripción; abiertos, sus campos */
-/* Eliminar una rutina desde su detalle: separado del resto y con confirmación en el lugar */
+/* Eliminar una rutina desde su detalle: separado del resto y con confirmación en el lugar (ConfirmDelete) */
 .delete-routine {
   margin-top: var(--space-6);
   padding-top: var(--space-4);
@@ -570,7 +570,7 @@ h3 {
 .delete-routine > .btn--block {
   margin-top: 0;
 }
-.delete-routine__confirm {
+.confirm-delete {
   display: grid;
   gap: var(--space-3);
   margin-top: var(--space-3);
@@ -579,16 +579,16 @@ h3 {
   border-radius: var(--radius);
   background: var(--color-surface);
 }
-.delete-routine__question {
+.confirm-delete__question {
   margin: 0;
   font-weight: 600;
 }
-.delete-routine__actions {
+.confirm-delete__actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
 }
-.delete-routine__actions .btn {
+.confirm-delete__actions .btn {
   flex: 1 1 10rem;
   min-height: var(--touch-target);
 }
@@ -851,7 +851,8 @@ h3 {
   padding-top: var(--space-3);
   border-top: 1px solid var(--color-border);
 }
-.routine-card__delete {
+.routine-card__delete,
+.exercise-card__delete {
   display: contents;
 }
 .routine-card__action,
@@ -859,7 +860,8 @@ h3 {
   flex: 1 1 8rem;
   min-height: var(--touch-target);
 }
-.routine-card__actions .delete-routine__confirm {
+.routine-card__actions .confirm-delete,
+.exercise-card__actions .confirm-delete {
   flex-basis: 100%;
   margin-top: var(--space-1);
 }

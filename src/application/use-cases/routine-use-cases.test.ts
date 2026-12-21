@@ -53,6 +53,7 @@ function useCases(list: Routine[] = [], over: Partial<RoutineRepository> = {}, c
         listMine: async () => [],
         getMine: async () => null,
         update: async () => null,
+        delete: async () => false,
         ...catalog,
       },
       today: () => '2026-12-14',
@@ -251,6 +252,19 @@ describe('createRoutineUseCases', () => {
   it('si la base no lo deja modificar (publicado o ajeno), lo dice con su propio error', async () => {
     const error = await useCases([], {}, { update: async () => null })
       .updateExercise('e1', newExerciseDraft('Remo con banda'))
+      .catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ExerciseNotEditableError)
+  })
+
+  it('elimina un ejercicio propio', async () => {
+    const remove = vi.fn(async () => true)
+    await useCases([], {}, { delete: remove }).deleteExercise('e1')
+    expect(remove).toHaveBeenCalledWith('e1')
+  })
+
+  it('si la base no lo deja eliminar (publicado, ajeno o ya eliminado), lo dice con su propio error', async () => {
+    const error = await useCases([], {}, { delete: async () => false })
+      .deleteExercise('e1')
       .catch((e: unknown) => e)
     expect(error).toBeInstanceOf(ExerciseNotEditableError)
   })

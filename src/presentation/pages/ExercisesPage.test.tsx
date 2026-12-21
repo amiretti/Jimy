@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation, type InitialEntry } from 'react-router-dom'
 import type { Exercise, ExerciseDraft, OwnExercise } from '@domain/catalog/exercise'
+import { ExerciseNotEditableError } from '@application/use-cases/routine-use-cases'
 import { ServicesProvider, type Services } from '../hooks/services'
 import { ExercisesPage } from './ExercisesPage'
 
@@ -40,13 +41,16 @@ function renderPage({
     muscleGroups: [],
     defaultLoadType: 'kg',
   }),
+  deleteExercise = async (): Promise<void> => {},
 }: {
   entry?: InitialEntry
   listMyExercises?: () => Promise<OwnExercise[]>
   createExercise?: (draft: ExerciseDraft) => Promise<Exercise>
+  deleteExercise?: (id: string) => Promise<void>
 } = {}) {
   const create = vi.fn(createExercise)
-  const services = { routines: { listMyExercises, createExercise: create } } as unknown as Services
+  const remove = vi.fn(deleteExercise)
+  const services = { routines: { listMyExercises, createExercise: create, deleteExercise: remove } } as unknown as Services
   render(
     <ServicesProvider services={services}>
       <MemoryRouter initialEntries={[entry]}>
@@ -64,7 +68,7 @@ function renderPage({
       </MemoryRouter>
     </ServicesProvider>,
   )
-  return { create }
+  return { create, remove }
 }
 
 const items = () => within(screen.getByRole('list')).getAllByRole('listitem')
@@ -204,5 +208,81 @@ describe('ExercisesPage', () => {
     expect(screen.queryByRole('group', { name: 'Nuevo ejercicio' })).toBeNull()
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Nuevo ejercicio' }))
     expect(create).not.toHaveBeenCalled()
+  })
+
+  it('"Eliminar" aparece solo en los sin publicar y pide confirmación antes de eliminar', async () => {
+    const { remove } = renderPage()
+    await screen.findByRole('list')
+    // Uno publicado solo lo elimina el admin: no se ofrece la acción.
+    expect(within(items()[1]!).queryByRole('button', { name: /^Eliminar/ })).toBeNull()
+    const trigger = within(items()[0]!).getByRole('button', { name: 'Eliminar Curl martillo' })
+    fireEvent.click(trigger)
+    const question = screen.getByRole('group', { name: /¿Eliminar «Curl martillo»\?/ })
+    expect(question.textContent).toContain('Tus rutinas y tu historial lo siguen mostrando.')
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    // El foco entra en la opción segura.
+    expect(document.activeElement).toBe(within(question).getByRole('button', { name: 'Cancelar' }))
+    expect(remove).not.toHaveBeenCalled()
+  })
+
+  it('al confirmar, lo elimina, lo saca de la lista, lo anuncia y el foco va al título', async () => {
+    const { remove } = renderPage()
+    await screen.findByRole('list')
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar Curl martillo' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sí, eliminar' }))
+    expect(await screen.findByText('«Curl martillo» eliminado.')).toBeDefined()
+    expect(remove).toHaveBeenCalledWith('e1')
+    expect(items().map((li) => within(li).getByRole('heading', { level: 2 }).textContent)).toEqual(['Remo Gironda'])
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Mis ejercicios' }))
+  })
+
+  it('eliminar el único que quedaba muestra el aviso para crear el primero', async () => {
+    renderPage({ listMyExercises: async () => [mine[0]!] })
+    fireEvent.click(await screen.findByRole('button', { name: 'Eliminar Curl martillo' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sí, eliminar' }))
+    expect(await screen.findByText('Todavía no creaste ejercicios.')).toBeDefined()
+    expect(screen.queryByRole('list')).toBeNull()
+  })
+
+  it('también se elimina uno recién creado', async () => {
+    const { remove } = renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuevo ejercicio' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Nombre del ejercicio nuevo' }), { target: { value: 'Vuelos laterales' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Crear ejercicio' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Eliminar Vuelos laterales' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sí, eliminar' }))
+    expect(await screen.findByText('«Vuelos laterales» eliminado.')).toBeDefined()
+    expect(remove).toHaveBeenCalledWith('e9')
+    expect(screen.queryByRole('link', { name: 'Vuelos laterales' })).toBeNull()
+  })
+
+  it('"Cancelar" cierra la confirmación sin eliminar y devuelve el foco a "Eliminar"', async () => {
+    const { remove } = renderPage()
+    await screen.findByRole('list')
+    const trigger = screen.getByRole('button', { name: 'Eliminar Curl martillo' })
+    fireEvent.click(trigger)
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByRole('group', { name: /¿Eliminar/ })).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+    expect(remove).not.toHaveBeenCalled()
+  })
+
+  it('si ya no se puede eliminar (lo publicaron o ya lo eliminaron), lo dice y no lo saca de la lista', async () => {
+    renderPage({ deleteExercise: () => Promise.reject(new ExerciseNotEditableError()) })
+    await screen.findByRole('list')
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar Curl martillo' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sí, eliminar' }))
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Este ejercicio ya no se puede eliminar: lo publicaron o ya lo eliminaron.',
+    )
+    expect(items()).toHaveLength(2)
+  })
+
+  it('si falla por otra causa, pide probar de nuevo', async () => {
+    renderPage({ deleteExercise: () => Promise.reject(new Error('sin red')) })
+    await screen.findByRole('list')
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar Curl martillo' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sí, eliminar' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('No se pudo eliminar el ejercicio. Probá de nuevo.')
   })
 })

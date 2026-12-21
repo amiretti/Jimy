@@ -1,10 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { sortExercisesByName, type Exercise, type OwnExercise } from '@domain/catalog/exercise'
+import { ExerciseNotEditableError } from '@application/use-cases/routine-use-cases'
 import { useServices } from '../hooks/services'
 import { useAsync } from '../hooks/use-async'
 import { CardSkeleton, Loading } from '../components/Skeleton'
 import { NewExerciseForm } from '../components/NewExerciseForm'
+import { ConfirmDelete } from '../components/ConfirmDelete'
 
 /** Clave del `state` de la navegación con el aviso que se anuncia al llegar (por ejemplo, "Ejercicio modificado."). */
 export const EXERCISES_NOTICE = 'notice'
@@ -16,7 +18,8 @@ function noticeFrom(state: unknown): string {
 
 /**
  * Mis ejercicios: los que creó el usuario, por nombre, con su estado en texto ("Sin publicar" o "Publicado").
- * Cada tarjeta abre el detalle del ejercicio y, si no está publicado, ofrece modificarlo. "Nuevo ejercicio" abre el alta
+ * Cada tarjeta abre el detalle del ejercicio y, si no está publicado, ofrece modificarlo y eliminarlo (lógico, con
+ * confirmación: las rutinas y el historial lo siguen mostrando). "Nuevo ejercicio" abre el alta
  * en el lugar; sin ejercicios es la acción principal y queda junto al aviso.
  */
 export function ExercisesPage() {
@@ -25,6 +28,9 @@ export function ExercisesPage() {
   // Los creados acá entran a la lista sin volver a pedirla.
   const [created, setCreated] = useState<readonly OwnExercise[]>([])
   const [creating, setCreating] = useState(false)
+  // Los que se eliminan acá salen sin volver a pedir la lista.
+  const [deletedIds, setDeletedIds] = useState<readonly string[]>([])
+  const title = useRef<HTMLHeadingElement>(null)
   const location = useLocation()
   const navigate = useNavigate()
   // El aviso se lee una vez al llegar y se saca del historial, para que recargar o volver no lo repita.
@@ -42,7 +48,10 @@ export function ExercisesPage() {
   const createdLink = useRef<HTMLAnchorElement>(null)
   const returnFocus = useRef(false)
 
-  const list = state.status === 'ready' ? sortExercisesByName([...state.value, ...created]) : []
+  const list =
+    state.status === 'ready'
+      ? sortExercisesByName([...state.value, ...created].filter((exercise) => !deletedIds.includes(exercise.id)))
+      : []
   const empty = state.status === 'ready' && list.length === 0
 
   // El foco va al ejercicio recién creado, en el mismo commit que cierra el alta (nunca queda en body).
@@ -63,6 +72,13 @@ export function ExercisesPage() {
     setNotice('Ejercicio creado.')
   }
 
+  // La tarjeta (y el foco que tenía) desaparece: el foco va al título y el aviso nombra el ejercicio.
+  function onDeleted(exercise: OwnExercise) {
+    setDeletedIds((ids) => [...ids, exercise.id])
+    setNotice(`«${exercise.name}» eliminado.`)
+    title.current?.focus()
+  }
+
   function onCancel() {
     returnFocus.current = true
     setCreating(false)
@@ -81,7 +97,9 @@ export function ExercisesPage() {
   return (
     <main className="page">
       <div className="page__header">
-        <h1>Mis ejercicios</h1>
+        <h1 ref={title} tabIndex={-1}>
+          Mis ejercicios
+        </h1>
         {state.status === 'ready' && !empty && !creating && openButton('btn btn--secondary')}
       </div>
       {/* La región existe desde el principio y el texto entra cuando termina la carga, para que se anuncie. */}
@@ -116,7 +134,12 @@ export function ExercisesPage() {
       {list.length > 0 && (
         <ul className="items">
           {list.map((exercise) => (
-            <ExerciseItem key={exercise.id} exercise={exercise} linkRef={exercise.id === lastCreatedId ? createdLink : undefined} />
+            <ExerciseItem
+              key={exercise.id}
+              exercise={exercise}
+              linkRef={exercise.id === lastCreatedId ? createdLink : undefined}
+              onDeleted={() => onDeleted(exercise)}
+            />
           ))}
         </ul>
       )}
@@ -127,13 +150,21 @@ export function ExercisesPage() {
 interface ExerciseItemProps {
   readonly exercise: OwnExercise
   readonly linkRef?: Ref<HTMLAnchorElement>
+  readonly onDeleted: () => void
+}
+
+function deleteErrorMessage(error: unknown): string {
+  return error instanceof ExerciseNotEditableError
+    ? 'Este ejercicio ya no se puede eliminar: lo publicaron o ya lo eliminaron.'
+    : 'No se pudo eliminar el ejercicio. Probá de nuevo.'
 }
 
 /**
  * Tarjeta entera como link al detalle; el estado describe el link, así se oye al recorrerlos. Uno publicado ya no lo
- * modifica su autor (solo el admin), así que "Modificar" va solo en los sin publicar.
+ * modifica ni lo elimina su autor (solo el admin), así que "Modificar" y "Eliminar" van solo en los sin publicar.
  */
-function ExerciseItem({ exercise, linkRef }: ExerciseItemProps) {
+function ExerciseItem({ exercise, linkRef, onDeleted }: ExerciseItemProps) {
+  const { routines } = useServices()
   const statusId = useId()
   const details = [exercise.muscleGroups.join(', '), exercise.equipment ?? ''].filter((part) => part !== '')
   return (
@@ -159,6 +190,24 @@ function ExerciseItem({ exercise, linkRef }: ExerciseItemProps) {
           <Link to={`/ejercicios/${encodeURIComponent(exercise.id)}/editar`} className="btn btn--link exercise-card__action">
             Modificar{' '}<span className="visually-hidden">{exercise.name}</span>
           </Link>
+          <ConfirmDelete
+            label={
+              <>
+                Eliminar{' '}<span className="visually-hidden">{exercise.name}</span>
+              </>
+            }
+            question={
+              <>
+                ¿Eliminar «{exercise.name}»? Deja de aparecer en el buscador y en Mis ejercicios. Tus rutinas y tu historial
+                lo siguen mostrando.
+              </>
+            }
+            onConfirm={() => routines.deleteExercise(exercise.id)}
+            onDeleted={onDeleted}
+            errorMessage={deleteErrorMessage}
+            className="exercise-card__delete"
+            triggerClassName="btn btn--danger exercise-card__action"
+          />
         </div>
       )}
     </li>
