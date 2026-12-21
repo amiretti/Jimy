@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { createSupabaseCatalog, createSupabaseRoutines } from './repositories'
+import { createSupabaseAuth, createSupabaseCatalog, createSupabaseRoutines } from './repositories'
 import type { ExerciseRow, RoutineRow } from './mappers'
 
 afterEach(() => {
@@ -533,6 +533,70 @@ describe('createSupabaseCatalog', () => {
   it('si la base falla al eliminar, el error sube', async () => {
     const { db } = fakeQuery({ data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } })
     await expect(createSupabaseCatalog(db).delete(EXERCISE_ID)).rejects.toThrow('statement timeout')
+  })
+
+  it('los ejercicios para publicar son los sin publicar ni eliminar, de todos los usuarios', async () => {
+    const { db, calls } = fakeQuery({ data: [{ ...exercise, published_at: null }], error: null })
+    const pending = await createSupabaseCatalog(db).listToPublish()
+
+    expect(calls).toContainEqual(['from', 'exercises'])
+    expect(calls).toContainEqual(['is', 'published_at', null])
+    expect(calls).toContainEqual(['is', 'deleted_at', null])
+    // Sin filtro por autor: al admin las políticas le dejan leer los de todos.
+    expect(calls.some(([method, column]) => method === 'eq' && column === 'created_by')).toBe(false)
+    expect(pending.map((e) => [e.id, e.name])).toEqual([['e9', 'Remo con banda']])
+  })
+
+  it('si la base falla al listar los ejercicios para publicar, el error sube', async () => {
+    const { db } = fakeQuery({ data: null, error: { code: '42501', message: 'permission denied for table exercises' } })
+    await expect(createSupabaseCatalog(db).listToPublish()).rejects.toThrow('permission denied')
+  })
+
+  it('publicar completa published_at de uno sin publicar ni eliminar', async () => {
+    const { db, calls } = fakeQuery({ data: { id: EXERCISE_ID }, error: null })
+    expect(await createSupabaseCatalog(db).publish(EXERCISE_ID)).toBe(true)
+    expect(calls).toContainEqual(['from', 'exercises'])
+    expect(calls).toContainEqual(['update', { published_at: expect.any(String) as string }])
+    expect(calls).toContainEqual(['eq', 'id', EXERCISE_ID])
+    // Uno ya publicado conserva su fecha; uno eliminado no se publica.
+    expect(calls).toContainEqual(['is', 'published_at', null])
+    expect(calls).toContainEqual(['is', 'deleted_at', null])
+    expect(calls).toContainEqual(['maybeSingle'])
+  })
+
+  it('si no se pudo publicar (ya publicado, eliminado o sin permiso), no cambia ninguna fila', async () => {
+    const { db } = fakeQuery({ data: null, error: null })
+    expect(await createSupabaseCatalog(db).publish(EXERCISE_ID)).toBe(false)
+  })
+
+  it('publicar con un id que no es un UUID no consulta', async () => {
+    const { db, calls } = fakeQuery({ data: null, error: null })
+    expect(await createSupabaseCatalog(db).publish('abc')).toBe(false)
+    expect(calls).toEqual([])
+  })
+
+  it('si la base rechaza publicar (la RLS a quien no es admin), el error sube', async () => {
+    const { db } = fakeQuery({ data: null, error: { code: '42501', message: 'new row violates row-level security policy' } })
+    await expect(createSupabaseCatalog(db).publish(EXERCISE_ID)).rejects.toThrow('row-level security')
+  })
+})
+
+describe('createSupabaseAuth', () => {
+  const withUser = (user: unknown) =>
+    ({ auth: { getUser: async () => ({ data: { user }, error: null }) } }) as unknown as SupabaseClient
+
+  it('el usuario es admin si su app_metadata dice role admin', async () => {
+    const user = await createSupabaseAuth(withUser({ id: 'u1', app_metadata: { role: 'admin' }, user_metadata: {} })).currentUser()
+    expect(user?.isAdmin).toBe(true)
+  })
+
+  it('sin el rol admin, el usuario no es admin', async () => {
+    const auth = (appMetadata: unknown) =>
+      createSupabaseAuth(withUser({ id: 'u1', app_metadata: appMetadata, user_metadata: { role: 'admin' } })).currentUser()
+    // El rol que cuenta es el de app_metadata (lo pone el dashboard); user_metadata lo edita el propio usuario.
+    expect((await auth({}))?.isAdmin).toBe(false)
+    expect((await auth({ role: 'user' }))?.isAdmin).toBe(false)
+    expect((await auth(undefined))?.isAdmin).toBe(false)
   })
 })
 

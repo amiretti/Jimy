@@ -40,6 +40,8 @@ const toAuthUser = (user: User | null | undefined): AuthUser | null =>
         email: user.email,
         name: user.user_metadata?.full_name as string | undefined,
         avatarUrl: user.user_metadata?.avatar_url as string | undefined,
+        // app_metadata la pone el dashboard; user_metadata la edita el propio usuario, así que no sirve para el rol.
+        isAdmin: user.app_metadata?.role === 'admin',
       }
     : null
 
@@ -313,6 +315,29 @@ export function createSupabaseCatalog(db: SupabaseClient): ExerciseCatalog {
           .update({ deleted_at: new Date().toISOString() })
           .eq('id', exerciseId)
           // Uno ya eliminado (en otra pestaña) conserva la fecha en que se eliminó.
+          .is('deleted_at', null)
+          .select('id')
+          .maybeSingle<{ id: string }>(),
+      )
+      return row !== null
+    },
+    async listToPublish() {
+      // Sin filtro por autor: al admin las políticas le dejan leer los de todos (a otro usuario, solo los suyos).
+      const rows = unwrap(
+        await db.from('exercises').select(OWN_EXERCISE_SELECT).is('published_at', null).is('deleted_at', null).returns<OwnExerciseRow[]>(),
+      )
+      return rows.map(toExercise)
+    },
+    async publish(exerciseId) {
+      if (!UUID.test(exerciseId)) return false
+      // Solo el admin puede completar published_at: al autor la política se lo rechaza con un error y a otro usuario no le
+      // deja ver la fila (ninguna cambia). Uno ya publicado conserva su fecha y uno eliminado no se publica.
+      const row = unwrap(
+        await db
+          .from('exercises')
+          .update({ published_at: new Date().toISOString() })
+          .eq('id', exerciseId)
+          .is('published_at', null)
           .is('deleted_at', null)
           .select('id')
           .maybeSingle<{ id: string }>(),

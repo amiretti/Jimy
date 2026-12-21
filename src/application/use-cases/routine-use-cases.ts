@@ -50,6 +50,14 @@ export class ExerciseNotEditableError extends Error {
   }
 }
 
+/** El ejercicio ya no se puede publicar: ya está publicado, se eliminó o no existe. */
+export class ExerciseNotPublishableError extends Error {
+  constructor() {
+    super('El ejercicio no se puede publicar.')
+    this.name = 'ExerciseNotPublishableError'
+  }
+}
+
 /** Casos de uso de la gestión de rutinas (épica #3). */
 export function createRoutineUseCases({ routines, catalog, today }: RoutineDeps) {
   return {
@@ -129,6 +137,14 @@ export function createRoutineUseCases({ routines, catalog, today }: RoutineDeps)
     /** Elimina (lógico) un ejercicio propio sin publicar: las rutinas y el historial que lo usan lo siguen mostrando. */
     deleteExercise: async (exerciseId: string): Promise<void> => {
       if (!(await catalog.delete(exerciseId))) throw new ExerciseNotEditableError()
+    },
+
+    /** Los ejercicios propios de todos los usuarios que el admin puede publicar, por nombre. */
+    listExercisesToPublish: async () => sortExercisesByName(await catalog.listToPublish()),
+
+    /** Publica un ejercicio en el catálogo de todos (solo el admin; no se despublica desde la app). */
+    publishExercise: async (exerciseId: string): Promise<void> => {
+      if (!(await catalog.publish(exerciseId))) throw new ExerciseNotPublishableError()
     },
   }
 }

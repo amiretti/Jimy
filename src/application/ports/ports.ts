@@ -13,6 +13,11 @@ export interface AuthUser {
   readonly email?: string
   readonly name?: string
   readonly avatarUrl?: string
+  /**
+   * Si tiene el rol admin (`app_metadata.role`). Sirve solo para mostrar u ocultar lo del admin: quien decide qué puede
+   * hacer es la RLS de la base.
+   */
+  readonly isAdmin?: boolean
 }
 
 export interface AuthPort {
@@ -96,4 +101,12 @@ export interface ExerciseCatalog {
    * eliminar (publicado o ajeno: solo el admin).
    */
   delete(exerciseId: string): Promise<boolean>
+  /** Los propios sin publicar ni eliminar de todos los usuarios, para que el admin los publique. */
+  listToPublish(): Promise<Exercise[]>
+  /**
+   * Publica un ejercicio (completa `published_at`): lo ven todos y su autor ya no lo modifica ni lo elimina. `false` si
+   * no se pudo publicar: no existe, ya estaba publicado o eliminado. Solo el admin publica: a cualquier otro, la base se
+   * lo rechaza.
+   */
+  publish(exerciseId: string): Promise<boolean>
 }

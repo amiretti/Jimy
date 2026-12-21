@@ -4,7 +4,13 @@ import { newRoutineDraft, type RoutineDraft } from '@domain/routine/routine-draf
 import { draftForEdit, type RoutineEdit } from '@domain/routine/routine-edit'
 import { newExerciseDraft, type Exercise } from '@domain/catalog/exercise'
 import type { ExerciseCatalog, RoutineRepository } from '../ports/ports'
-import { createRoutineUseCases, ExerciseNotEditableError, InvalidExerciseDraftError, InvalidRoutineDraftError } from './routine-use-cases'
+import {
+  createRoutineUseCases,
+  ExerciseNotEditableError,
+  ExerciseNotPublishableError,
+  InvalidExerciseDraftError,
+  InvalidRoutineDraftError,
+} from './routine-use-cases'
 
 const routine = (number: number, over: Partial<Routine> = {}): Routine => ({
   id: `r${number}`,
@@ -54,6 +60,8 @@ function useCases(list: Routine[] = [], over: Partial<RoutineRepository> = {}, c
         getMine: async () => null,
         update: async () => null,
         delete: async () => false,
+        listToPublish: async () => [],
+        publish: async () => false,
         ...catalog,
       },
       today: () => '2026-12-14',
@@ -267,6 +275,25 @@ describe('createRoutineUseCases', () => {
       .deleteExercise('e1')
       .catch((e: unknown) => e)
     expect(error).toBeInstanceOf(ExerciseNotEditableError)
+  })
+
+  it('los ejercicios para publicar vienen ordenados por nombre', async () => {
+    const listToPublish = vi.fn(async () => [{ ...bench, id: 'b', name: 'Remo' }, { ...bench, id: 'a', name: 'abducción' }])
+    const pending = await useCases([], {}, { listToPublish }).listExercisesToPublish()
+    expect(pending.map((e) => e.name)).toEqual(['abducción', 'Remo'])
+  })
+
+  it('publica un ejercicio', async () => {
+    const publish = vi.fn(async () => true)
+    await useCases([], {}, { publish }).publishExercise('e1')
+    expect(publish).toHaveBeenCalledWith('e1')
+  })
+
+  it('si no se pudo publicar (ya publicado o eliminado), lo dice con su propio error', async () => {
+    const error = await useCases([], {}, { publish: async () => false })
+      .publishExercise('e1')
+      .catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ExerciseNotPublishableError)
   })
 
   it('mis ejercicios vienen ordenados por nombre', async () => {
