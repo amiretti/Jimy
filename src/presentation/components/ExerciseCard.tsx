@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { formatPrescription, type RoutineItem } from '@domain/routine/routine'
 import { prefillSet, STEP, type LastPerformance, type SetDraft, type SetKind, type SetLog } from '@domain/session/session'
 import type { ItemStatus } from '@domain/session/progress'
+import { swipeResolution, swipeTarget } from '@domain/session/swipe'
+import { useSwipe } from '../hooks/use-swipe'
 import { BusyButton } from './BusyButton'
 import { Spinner } from './Spinner'
 import { Stepper } from './Stepper'
@@ -48,111 +50,134 @@ export function ExerciseCard({ item, last, logs, status, disabled, onLog, onReso
       if (kind === 'work') setDraft(prefillSet(item, nextSet + 1, last))
     })
 
+  // Swipe: atajo para resolver sin apuntar (a la derecha, hecho; a la izquierda, salteado). El tilde y "Saltear"
+  // siguen siendo la vía accesible; el gesto no se anuncia (el texto del resultado es aria-hidden).
+  const swipe = useSwipe({
+    enabled: !blocked,
+    onRelease: (dx, width) => {
+      const next = swipeResolution(dx, width, status)
+      if (next) void track(next === 'done' ? 'done' : 'skip', () => onResolve(next))
+    },
+  })
+  const swipeHint = swipeTarget(swipe.offset)
+
   const isNote = item.kind === 'note'
   const loadType = item.load.type
 
   return (
-    <article className={`card${status ? ' card--resolved' : ''}`} aria-labelledby={titleId}>
-      <header className="card__header">
-        <div>
-          <h2 id={titleId} className="card__title">
-            {item.name}
-            {item.supersetGroup !== undefined && <span className="badge">Superserie</span>}
-          </h2>
-          <p className="card__prescription">{formatPrescription(item)}</p>
+    <div className={swipeHint ? `swipe swipe--${swipeHint}` : 'swipe'}>
+      {swipeHint && (
+        <div className="swipe__hint" aria-hidden="true">
+          {swipeHint === 'done' ? 'Hecho' : 'Saltear'}
         </div>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={status === 'done'}
-            disabled={disabled && pending !== 'done'}
-            aria-disabled={pending === 'done' || undefined}
-            onChange={(e) => {
-              const next = e.target.checked ? 'done' : null
-              void track('done', () => onResolve(next))
-            }}
-          />
-          <span>Hecho</span>
-          {pending === 'done' && <Spinner />}
-        </label>
-      </header>
+      )}
+      <article
+        className={`card${status ? ' card--resolved' : ''}`}
+        aria-labelledby={titleId}
+        style={swipe.offset ? { transform: `translateX(${swipe.offset}px)` } : undefined}
+        {...swipe.handlers}
+      >
+        <header className="card__header">
+          <div>
+            <h2 id={titleId} className="card__title">
+              {item.name}
+              {item.supersetGroup !== undefined && <span className="badge">Superserie</span>}
+            </h2>
+            <p className="card__prescription">{formatPrescription(item)}</p>
+          </div>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={status === 'done'}
+              disabled={disabled && pending !== 'done'}
+              aria-disabled={pending === 'done' || undefined}
+              onChange={(e) => {
+                const next = e.target.checked ? 'done' : null
+                void track('done', () => onResolve(next))
+              }}
+            />
+            <span>Hecho</span>
+            {pending === 'done' && <Spinner />}
+          </label>
+        </header>
 
-      {!isNote && (
-        <>
-          <p className="card__last">
-            {last ? (
-              <>
-                <span className="card__last-label">Última vez ({formatDate(last.date)}):</span>{' '}
-                {last.sets
-                  .filter((s) => s.kind === 'work')
-                  .map(formatSet)
-                  .join(' · ')}
-              </>
-            ) : (
-              'Primera vez con este ejercicio.'
-            )}
-          </p>
-
-          {mine.length > 0 && (
-            <ol className="card__sets" aria-label="Series registradas hoy">
-              {mine.map((s) => (
-                <li key={s.id ?? `${s.kind}-${s.setNumber}`}>
-                  {s.kind === 'warmup' ? 'Aproximación' : `Serie ${s.setNumber}`}: {formatSet(s)}
-                </li>
-              ))}
-            </ol>
-          )}
-
-          {status !== 'skipped' && (
-            <div className="card__form">
-              {loadType === 'kg' && (
-                <Stepper label="Peso" unit="kg" value={draft.load} step={STEP.kg} onChange={(load) => setDraft({ ...draft, load })} />
-              )}
-              {loadType === 'band' && <p className="card__band">Banda: {draft.loadLabel ?? item.load.label ?? 'sin indicar'}</p>}
-              {item.durationS ? (
-                <Stepper label="Tiempo" unit="s" value={draft.durationS} step={STEP.durationS} onChange={(durationS) => setDraft({ ...draft, durationS })} />
+        {!isNote && (
+          <>
+            <p className="card__last">
+              {last ? (
+                <>
+                  <span className="card__last-label">Última vez ({formatDate(last.date)}):</span>{' '}
+                  {last.sets
+                    .filter((s) => s.kind === 'work')
+                    .map(formatSet)
+                    .join(' · ')}
+                </>
               ) : (
-                <Stepper label="Reps" value={draft.reps} step={STEP.reps} onChange={(reps) => setDraft({ ...draft, reps })} />
+                'Primera vez con este ejercicio.'
               )}
-              <div className="card__actions">
-                {warmupPending && (
+            </p>
+
+            {mine.length > 0 && (
+              <ol className="card__sets" aria-label="Series registradas hoy">
+                {mine.map((s) => (
+                  <li key={s.id ?? `${s.kind}-${s.setNumber}`}>
+                    {s.kind === 'warmup' ? 'Aproximación' : `Serie ${s.setNumber}`}: {formatSet(s)}
+                  </li>
+                ))}
+              </ol>
+            )}
+
+            {status !== 'skipped' && (
+              <div className="card__form">
+                {loadType === 'kg' && (
+                  <Stepper label="Peso" unit="kg" value={draft.load} step={STEP.kg} onChange={(load) => setDraft({ ...draft, load })} />
+                )}
+                {loadType === 'band' && <p className="card__band">Banda: {draft.loadLabel ?? item.load.label ?? 'sin indicar'}</p>}
+                {item.durationS ? (
+                  <Stepper label="Tiempo" unit="s" value={draft.durationS} step={STEP.durationS} onChange={(durationS) => setDraft({ ...draft, durationS })} />
+                ) : (
+                  <Stepper label="Reps" value={draft.reps} step={STEP.reps} onChange={(reps) => setDraft({ ...draft, reps })} />
+                )}
+                <div className="card__actions">
+                  {warmupPending && (
+                    <BusyButton
+                      className="btn"
+                      pending={pending === 'warmup'}
+                      pendingLabel="Guardando…"
+                      disabled={blocked}
+                      onClick={() => log('warmup')}
+                    >
+                      Aproximación ({item.warmup?.sets}×{item.warmup?.reps})
+                    </BusyButton>
+                  )}
                   <BusyButton
-                    className="btn"
-                    pending={pending === 'warmup'}
+                    className="btn btn--primary"
+                    pending={pending === 'work'}
                     pendingLabel="Guardando…"
                     disabled={blocked}
-                    onClick={() => log('warmup')}
+                    onClick={() => log('work')}
                   >
-                    Aproximación ({item.warmup?.sets}×{item.warmup?.reps})
+                    Registrar serie {nextSet}
                   </BusyButton>
-                )}
-                <BusyButton
-                  className="btn btn--primary"
-                  pending={pending === 'work'}
-                  pendingLabel="Guardando…"
-                  disabled={blocked}
-                  onClick={() => log('work')}
-                >
-                  Registrar serie {nextSet}
-                </BusyButton>
+                </div>
               </div>
-            </div>
-          )}
-        </>
-      )}
+            )}
+          </>
+        )}
 
-      <footer className="card__footer">
-        {item.exerciseId && <Link to={`/ejercicio/${item.exerciseId}`}>Ver evolución</Link>}
-        <BusyButton
-          className="btn btn--ghost"
-          pending={pending === 'skip'}
-          pendingLabel="Guardando…"
-          disabled={blocked}
-          onClick={() => track('skip', () => onResolve(status === 'skipped' ? null : 'skipped'))}
-        >
-          {status === 'skipped' ? 'Deshacer salteo' : 'Saltear'}
-        </BusyButton>
-      </footer>
-    </article>
+        <footer className="card__footer">
+          {item.exerciseId && <Link to={`/ejercicio/${item.exerciseId}`}>Ver evolución</Link>}
+          <BusyButton
+            className="btn btn--ghost"
+            pending={pending === 'skip'}
+            pendingLabel="Guardando…"
+            disabled={blocked}
+            onClick={() => track('skip', () => onResolve(status === 'skipped' ? null : 'skipped'))}
+          >
+            {status === 'skipped' ? 'Deshacer salteo' : 'Saltear'}
+          </BusyButton>
+        </footer>
+      </article>
+    </div>
   )
 }

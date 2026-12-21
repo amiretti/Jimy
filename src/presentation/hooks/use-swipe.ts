@@ -1,0 +1,69 @@
+import { useRef, useState, type PointerEvent } from 'react'
+
+/** Desplazamiento mínimo antes de decidir el eje: hasta acá, un toque o un temblor del dedo no es gesto. */
+const SLOP = 10
+/** Cerca del borde de la pantalla, el gesto es el "atrás" de iOS y Android. */
+const EDGE = 24
+/** Un gesto que empieza sobre un control de la tarjeta es de ese control, no un swipe. */
+const EXCLUDED = 'button, input, select, textarea, a, label, .stepper'
+
+interface Drag {
+  readonly pointerId: number
+  readonly x: number
+  readonly y: number
+  axis?: 'x' | 'y'
+}
+
+/**
+ * Swipe horizontal con pointer events nativos. Al soltar, `onRelease` recibe el desplazamiento y el ancho del
+ * elemento; qué significa lo decide quien lo usa (la regla vive en domain). Si el movimiento arranca vertical, es
+ * scroll y se abandona (con `touch-action: pan-y` el navegador además lo cancela).
+ */
+export function useSwipe({ enabled, onRelease }: { readonly enabled: boolean; readonly onRelease: (dx: number, width: number) => void }) {
+  const drag = useRef<Drag | null>(null)
+  const [offset, setOffset] = useState(0)
+
+  function reset() {
+    drag.current = null
+    setOffset(0)
+  }
+
+  function onPointerDown(event: PointerEvent<HTMLElement>) {
+    if (!enabled || !event.isPrimary || event.button !== 0) return
+    if (event.target instanceof Element && event.target.closest(EXCLUDED)) return
+    if (event.clientX < EDGE || event.clientX > window.innerWidth - EDGE) return
+    drag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY }
+  }
+
+  function onPointerMove(event: PointerEvent<HTMLElement>) {
+    const current = drag.current
+    if (!current || current.pointerId !== event.pointerId) return
+    const dx = event.clientX - current.x
+    const dy = event.clientY - current.y
+    if (!current.axis) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < SLOP) return
+      current.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+      if (current.axis === 'y') {
+        drag.current = null
+        return
+      }
+      // Ya es un swipe: el elemento sigue recibiendo el movimiento aunque el dedo salga de él.
+      event.currentTarget.setPointerCapture?.(event.pointerId)
+    }
+    setOffset(dx)
+  }
+
+  function onPointerUp(event: PointerEvent<HTMLElement>) {
+    const current = drag.current
+    if (!current || current.pointerId !== event.pointerId) return
+    const swiped = current.axis === 'x'
+    const dx = event.clientX - current.x
+    reset()
+    if (swiped) onRelease(dx, event.currentTarget.getBoundingClientRect().width)
+  }
+
+  return {
+    offset,
+    handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: reset },
+  }
+}
