@@ -42,11 +42,13 @@ function renderPage({
     defaultLoadType: 'kg',
   }),
   deleteExercise = async (): Promise<void> => {},
+  isAdmin,
 }: {
   entry?: InitialEntry
   listMyExercises?: () => Promise<OwnExercise[]>
   createExercise?: (draft: ExerciseDraft) => Promise<Exercise>
   deleteExercise?: (id: string) => Promise<void>
+  isAdmin?: boolean
 } = {}) {
   const create = vi.fn(createExercise)
   const remove = vi.fn(deleteExercise)
@@ -59,7 +61,7 @@ function renderPage({
             path="/ejercicios"
             element={
               <>
-                <ExercisesPage />
+                <ExercisesPage isAdmin={isAdmin} />
                 <HistoryState />
               </>
             }
@@ -284,5 +286,17 @@ describe('ExercisesPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar Curl martillo' }))
     fireEvent.click(screen.getByRole('button', { name: 'Sí, eliminar' }))
     expect((await screen.findByRole('alert')).textContent).toBe('No se pudo eliminar el ejercicio. Probá de nuevo.')
+  })
+
+  it('al admin le ofrece ir a los ejercicios para publicar', async () => {
+    renderPage({ isAdmin: true })
+    await screen.findByRole('list')
+    expect(screen.getByRole('link', { name: 'Ejercicios para publicar' }).getAttribute('href')).toBe('/ejercicios/publicar')
+  })
+
+  it('a quien no es admin no le muestra los ejercicios para publicar', async () => {
+    renderPage()
+    await screen.findByRole('list')
+    expect(screen.queryByRole('link', { name: 'Ejercicios para publicar' })).toBeNull()
   })
 })
