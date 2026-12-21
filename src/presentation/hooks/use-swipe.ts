@@ -17,7 +17,8 @@ interface Drag {
 /**
  * Swipe horizontal con pointer events nativos. Al soltar, `onRelease` recibe el desplazamiento y el ancho del
  * elemento; qué significa lo decide quien lo usa (la regla vive en domain). Si el movimiento arranca vertical, es
- * scroll y se abandona (con `touch-action: pan-y` el navegador además lo cancela).
+ * scroll y se abandona (con `touch-action: pan-y` el navegador además lo cancela). Si deja de estar habilitado en el
+ * medio del gesto, al soltar no hace nada.
  */
 export function useSwipe({ enabled, onRelease }: { readonly enabled: boolean; readonly onRelease: (dx: number, width: number) => void }) {
   const drag = useRef<Drag | null>(null)
@@ -38,6 +39,11 @@ export function useSwipe({ enabled, onRelease }: { readonly enabled: boolean; re
   function onPointerMove(event: PointerEvent<HTMLElement>) {
     const current = drag.current
     if (!current || current.pointerId !== event.pointerId) return
+    // Si la tarjeta se bloqueó en el medio (otra acción en curso), el gesto se abandona.
+    if (!enabled) {
+      reset()
+      return
+    }
     const dx = event.clientX - current.x
     const dy = event.clientY - current.y
     if (!current.axis) {
@@ -59,11 +65,12 @@ export function useSwipe({ enabled, onRelease }: { readonly enabled: boolean; re
     const swiped = current.axis === 'x'
     const dx = event.clientX - current.x
     reset()
-    if (swiped) onRelease(dx, event.currentTarget.getBoundingClientRect().width)
+    if (swiped && enabled) onRelease(dx, event.currentTarget.getBoundingClientRect().width)
   }
 
   return {
     offset,
-    handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: reset },
+    // Si el navegador cancela el gesto o la captura se pierde sin un pointerup, la tarjeta vuelve sin resolver.
+    handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: reset, onLostPointerCapture: reset },
   }
 }

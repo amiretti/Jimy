@@ -159,6 +159,33 @@ describe('ExerciseCard: swipe', () => {
     expect(card().style.transform).toBe('')
   })
 
+  it('si la tarjeta se bloquea mientras se arrastra (otra acción en curso), al soltar no resuelve', () => {
+    const onResolve = vi.fn(async () => {})
+    const { rerender } = renderCard({ onResolve })
+    drag(card(), [[20, 0], [200, 0]], { release: false })
+    rerender(
+      <MemoryRouter>
+        <ExerciseCard item={item} logs={[]} disabled onLog={async () => {}} onResolve={onResolve} />
+      </MemoryRouter>,
+    )
+    fireEvent.pointerUp(card(), pointer(400, 100))
+    expect(onResolve).not.toHaveBeenCalled()
+    expect(card().style.transform).toBe('')
+  })
+
+  it('si el navegador cancela el gesto o se pierde la captura, la tarjeta vuelve a su lugar sin resolver', () => {
+    const onResolve = vi.fn(async () => {})
+    renderCard({ onResolve })
+    drag(card(), [[20, 0], [200, 0]], { release: false })
+    fireEvent.pointerCancel(card(), pointer(400, 100))
+    expect(card().style.transform).toBe('')
+    drag(card(), [[20, 0], [200, 0]], { release: false })
+    fireEvent(card(), new PointerEvent('lostpointercapture', { bubbles: true, pointerId: 1 }))
+    expect(card().style.transform).toBe('')
+    fireEvent.pointerUp(card(), pointer(400, 100))
+    expect(onResolve).not.toHaveBeenCalled()
+  })
+
   it('una nota también se resuelve con swipe', () => {
     const onResolve = vi.fn(async () => {})
     renderCard({ item: { ...item, kind: 'note', exerciseId: undefined, name: 'Elongar' }, onResolve })
