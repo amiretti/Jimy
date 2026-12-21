@@ -1,33 +1,41 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { BusyButton } from './BusyButton'
 
-interface ConfirmDeleteProps {
+interface ConfirmActionProps {
   /** Texto del botón que abre la confirmación. */
   readonly label: ReactNode
-  /** La pregunta, con lo que pasa después de eliminar. */
+  /** La pregunta, con lo que pasa después de confirmar. */
   readonly question: ReactNode
-  /** Elimina; si falla, la confirmación queda abierta con `errorMessage(error)`. */
+  /** Texto del botón que confirma ("Sí, eliminar") y mientras trabaja ("Eliminando…"). */
+  readonly confirmLabel: string
+  readonly pendingLabel: string
+  /** Una acción destructiva (eliminar) se marca en rojo; las demás confirman con la acción principal. */
+  readonly danger?: boolean
+  /** Hace la acción; si falla, la confirmación queda abierta con `errorMessage(error)`. */
   readonly onConfirm: () => Promise<void>
-  /** Qué pasa cuando ya se eliminó (volver al listado, sacarlo de la lista…). */
-  readonly onDeleted: () => void
+  /** Qué pasa cuando ya se hizo (volver al listado, sacarlo de la lista…). */
+  readonly onDone: () => void
   readonly errorMessage: (error: unknown) => string
   readonly className: string
   readonly triggerClassName: string
 }
 
 /**
- * Eliminar con confirmación en el lugar: el foco entra a la pregunta en "Cancelar" (la opción segura),
- * Escape o "Cancelar" la cierran y devuelven el foco al botón que la abrió.
+ * Una acción con confirmación en el lugar (eliminar, publicar): el foco entra a la pregunta en "Cancelar" (la opción
+ * segura), Escape o "Cancelar" la cierran y devuelven el foco al botón que la abrió.
  */
-export function ConfirmDelete({
+export function ConfirmAction({
   label,
   question,
+  confirmLabel,
+  pendingLabel,
+  danger = false,
   onConfirm,
-  onDeleted,
+  onDone,
   errorMessage,
   className,
   triggerClassName,
-}: ConfirmDeleteProps) {
+}: ConfirmActionProps) {
   const [state, setState] = useState<{ step: 'closed' | 'confirming' | 'busy' } | { step: 'error'; message: string }>({
     step: 'closed',
   })
@@ -59,7 +67,7 @@ export function ConfirmDelete({
       setState({ step: 'error', message: errorMessage(error) })
       return
     }
-    onDeleted()
+    onDone()
   }
 
   return (
@@ -75,19 +83,19 @@ export function ConfirmDelete({
         {label}
       </button>
       {open && (
-        <div id={questionId} role="group" aria-labelledby={`${questionId}-pregunta`} className="confirm-delete">
-          <p id={`${questionId}-pregunta`} className="confirm-delete__question">
+        <div id={questionId} role="group" aria-labelledby={`${questionId}-pregunta`} className={danger ? 'confirm-action confirm-action--danger' : 'confirm-action'}>
+          <p id={`${questionId}-pregunta`} className="confirm-action__question">
             {question}
           </p>
-          <div className="confirm-delete__actions">
+          <div className="confirm-action__actions">
             <BusyButton
-              className="btn btn--danger"
+              className={danger ? 'btn btn--danger' : 'btn btn--primary'}
               pending={busy}
-              pendingLabel="Eliminando…"
+              pendingLabel={pendingLabel}
               onClick={confirm}
               onKeyDown={closeOnEscape}
             >
-              Sí, eliminar
+              {confirmLabel}
             </BusyButton>
             <button ref={cancel} type="button" className="btn btn--secondary" onClick={close} onKeyDown={closeOnEscape} disabled={busy}>
               Cancelar

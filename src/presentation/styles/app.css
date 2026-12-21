@@ -561,7 +561,7 @@ h3 {
 }
 
 /* Ejercicios de un día: plegados muestran la prescripción; abiertos, sus campos */
-/* Eliminar una rutina desde su detalle: separado del resto y con confirmación en el lugar (ConfirmDelete) */
+/* Eliminar una rutina desde su detalle: separado del resto y con confirmación en el lugar (ConfirmAction) */
 .delete-routine {
   margin-top: var(--space-6);
   padding-top: var(--space-4);
@@ -570,25 +570,28 @@ h3 {
 .delete-routine > .btn--block {
   margin-top: 0;
 }
-.confirm-delete {
+.confirm-action {
   display: grid;
   gap: var(--space-3);
   margin-top: var(--space-3);
   padding: var(--space-4);
-  border: 1px solid var(--color-danger);
+  border: 1px solid var(--color-border-secondary);
   border-radius: var(--radius);
   background: var(--color-surface);
 }
-.confirm-delete__question {
+.confirm-action--danger {
+  border-color: var(--color-danger);
+}
+.confirm-action__question {
   margin: 0;
   font-weight: 600;
 }
-.confirm-delete__actions {
+.confirm-action__actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
 }
-.confirm-delete__actions .btn {
+.confirm-action__actions .btn {
   flex: 1 1 10rem;
   min-height: var(--touch-target);
 }
@@ -839,7 +842,7 @@ h3 {
   outline-offset: 2px;
 }
 /* Acciones de la tarjeta: por encima del link que la cubre, neutras (volt es solo de la acción principal)
-   y de 48 px. La confirmación de eliminar ocupa todo el ancho debajo de los botones. */
+   y de 48 px. La confirmación (eliminar, publicar) ocupa todo el ancho debajo de los botones. */
 .routine-card__actions,
 .exercise-card__actions {
   position: relative;
@@ -852,7 +855,7 @@ h3 {
   border-top: 1px solid var(--color-border);
 }
 .routine-card__delete,
-.exercise-card__delete {
+.exercise-card__confirm {
   display: contents;
 }
 .routine-card__action,
@@ -860,8 +863,8 @@ h3 {
   flex: 1 1 8rem;
   min-height: var(--touch-target);
 }
-.routine-card__actions .confirm-delete,
-.exercise-card__actions .confirm-delete {
+.routine-card__actions .confirm-action,
+.exercise-card__actions .confirm-action {
   flex-basis: 100%;
   margin-top: var(--space-1);
 }

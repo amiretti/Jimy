@@ -16,6 +16,7 @@ import { RoutinePage } from './pages/RoutinePage'
 import { NewRoutinePage } from './pages/NewRoutinePage'
 import { ExercisesPage } from './pages/ExercisesPage'
 import { ExerciseEditPage } from './pages/ExerciseEditPage'
+import { PublishExercisesPage } from './pages/PublishExercisesPage'
 import { ExerciseNotEditableError, InvalidExerciseDraftError, InvalidRoutineDraftError } from '@application/use-cases/routine-use-cases'
 import { draftItemFromExercise, newRoutineDraft } from '@domain/routine/routine-draft'
 
@@ -120,7 +121,7 @@ describe('accesibilidad (axe-core)', () => {
     const { container } = render(
       <ServicesProvider services={exercises}>
         <MemoryRouter>
-          <ExercisesPage />
+          <ExercisesPage isAdmin />
         </MemoryRouter>
       </ServicesProvider>,
     )
@@ -132,6 +133,55 @@ describe('accesibilidad (axe-core)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sí, eliminar' }))
     await screen.findByText('No se pudo eliminar el ejercicio. Probá de nuevo.')
     expect(await violations(container)).toEqual([])
+  })
+
+  it('ejercicios para publicar, con la lista y la confirmación de publicar con su error', async () => {
+    const services = {
+      routines: {
+        listExercisesToPublish: async () => [
+          { id: 'e1', name: 'Curl martillo', slug: 'x', aliases: [], muscleGroups: ['bíceps'], equipment: 'mancuernas', defaultLoadType: 'kg' },
+          { id: 'e2', name: 'Remo Gironda', slug: 'y', aliases: [], muscleGroups: [], defaultLoadType: 'kg' },
+        ],
+        publishExercise: async () => {
+          throw new Error('sin red')
+        },
+      },
+    } as unknown as Services
+    const { container } = render(
+      <ServicesProvider services={services}>
+        <MemoryRouter>
+          <PublishExercisesPage isAdmin />
+        </MemoryRouter>
+      </ServicesProvider>,
+    )
+    expect(await violations(container)).toEqual([]) // en carga
+    fireEvent.click(await screen.findByRole('button', { name: 'Publicar Curl martillo' }))
+    expect(await violations(container)).toEqual([])
+    fireEvent.click(screen.getByRole('button', { name: 'Sí, publicar' }))
+    await screen.findByText('No se pudo publicar el ejercicio. Probá de nuevo.')
+    expect(await violations(container)).toEqual([])
+  })
+
+  it('ejercicios para publicar, sin ejercicios y para quien no es admin', async () => {
+    const empty = { routines: { listExercisesToPublish: async () => [] } } as unknown as Services
+    const { container } = render(
+      <ServicesProvider services={empty}>
+        <MemoryRouter>
+          <PublishExercisesPage isAdmin />
+        </MemoryRouter>
+      </ServicesProvider>,
+    )
+    await screen.findByText('No hay ejercicios para publicar.')
+    expect(await violations(container)).toEqual([])
+    cleanup()
+    const other = render(
+      <ServicesProvider services={empty}>
+        <MemoryRouter>
+          <PublishExercisesPage isAdmin={false} />
+        </MemoryRouter>
+      </ServicesProvider>,
+    )
+    expect(await violations(other.container)).toEqual([])
   })
 
   it('mis ejercicios, sin ejercicios', async () => {

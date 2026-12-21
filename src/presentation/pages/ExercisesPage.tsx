@@ -6,7 +6,8 @@ import { useServices } from '../hooks/services'
 import { useAsync } from '../hooks/use-async'
 import { CardSkeleton, Loading } from '../components/Skeleton'
 import { NewExerciseForm } from '../components/NewExerciseForm'
-import { ConfirmDelete } from '../components/ConfirmDelete'
+import { ConfirmAction } from '../components/ConfirmAction'
+import { PUBLISH_EXERCISES } from './PublishExercisesPage'
 
 /** Clave del `state` de la navegación con el aviso que se anuncia al llegar (por ejemplo, "Ejercicio modificado."). */
 export const EXERCISES_NOTICE = 'notice'
@@ -20,9 +21,10 @@ function noticeFrom(state: unknown): string {
  * Mis ejercicios: los que creó el usuario, por nombre, con su estado en texto ("Sin publicar" o "Publicado").
  * Cada tarjeta abre el detalle del ejercicio y, si no está publicado, ofrece modificarlo y eliminarlo (lógico, con
  * confirmación: las rutinas y el historial lo siguen mostrando). "Nuevo ejercicio" abre el alta
- * en el lugar; sin ejercicios es la acción principal y queda junto al aviso.
+ * en el lugar; sin ejercicios es la acción principal y queda junto al aviso. Al admin le ofrece, al pie, los ejercicios
+ * de todos para publicar.
  */
-export function ExercisesPage() {
+export function ExercisesPage({ isAdmin = false }: { readonly isAdmin?: boolean }) {
   const { routines } = useServices()
   const state = useAsync(routines.listMyExercises)
   // Los creados acá entran a la lista sin volver a pedirla.
@@ -143,6 +145,13 @@ export function ExercisesPage() {
           ))}
         </ul>
       )}
+      {isAdmin && (
+        <p className="page__footer">
+          <Link to={PUBLISH_EXERCISES} className="text-link">
+            Ejercicios para publicar
+          </Link>
+        </p>
+      )}
     </main>
   )
 }
@@ -190,7 +199,7 @@ function ExerciseItem({ exercise, linkRef, onDeleted }: ExerciseItemProps) {
           <Link to={`/ejercicios/${encodeURIComponent(exercise.id)}/editar`} className="btn btn--link exercise-card__action">
             Modificar{' '}<span className="visually-hidden">{exercise.name}</span>
           </Link>
-          <ConfirmDelete
+          <ConfirmAction
             label={
               <>
                 Eliminar{' '}<span className="visually-hidden">{exercise.name}</span>
@@ -202,10 +211,13 @@ function ExerciseItem({ exercise, linkRef, onDeleted }: ExerciseItemProps) {
                 lo siguen mostrando.
               </>
             }
+            confirmLabel="Sí, eliminar"
+            pendingLabel="Eliminando…"
+            danger
             onConfirm={() => routines.deleteExercise(exercise.id)}
-            onDeleted={onDeleted}
+            onDone={onDeleted}
             errorMessage={deleteErrorMessage}
-            className="exercise-card__delete"
+            className="exercise-card__confirm"
             triggerClassName="btn btn--danger exercise-card__action"
           />
         </div>

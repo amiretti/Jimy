@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Routine } from '@domain/routine/routine'
 import { useServices } from '../hooks/services'
-import { ConfirmDelete } from './ConfirmDelete'
+import { ConfirmAction } from './ConfirmAction'
 
 interface DeleteRoutineProps {
   readonly routine: Routine
@@ -23,11 +23,14 @@ export function DeleteRoutine({
 }: DeleteRoutineProps) {
   const { routines } = useServices()
   return (
-    <ConfirmDelete
+    <ConfirmAction
       label={label}
       question={<>¿Eliminar «{routine.name}»? Vas a poder restaurarla desde Eliminadas.</>}
+      confirmLabel="Sí, eliminar"
+      pendingLabel="Eliminando…"
+      danger
       onConfirm={() => routines.deleteRoutine(routine.id)}
-      onDeleted={onDeleted}
+      onDone={onDeleted}
       errorMessage={() => 'No se pudo eliminar la rutina. Probá de nuevo.'}
       className={className}
       triggerClassName={triggerClassName}
