@@ -119,7 +119,7 @@ export function ExerciseCard({
         </div>
       )}
       <article
-        className={`card${status ? ' card--resolved' : ''}`}
+        className={`card${status ? ` card--${status}` : ''}`}
         aria-labelledby={titleId}
         style={swipe.offset ? { transform: `translateX(${swipe.offset}px)` } : undefined}
         ref={cardRef}
@@ -132,6 +132,12 @@ export function ExerciseCard({
               {item.supersetGroup !== undefined && <span className="badge">Superserie</span>}
             </h2>
             <p className="card__prescription">{formatPrescription(item)}</p>
+            {/* Hecho lo dice el tilde; salteado, este texto: el borde de color nunca va solo */}
+            {status === 'skipped' && (
+              <p className="card__status">
+                <span className="badge">Salteado</span>
+              </p>
+            )}
           </div>
           <label className="check">
             <input

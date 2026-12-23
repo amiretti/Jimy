@@ -382,8 +382,18 @@ h3 {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
 }
-.card--resolved {
+/* Resuelta: hecha en volt (es avance); salteada en teal, con el texto "Salteado" */
+.card--done {
   border-color: var(--color-accent);
+}
+.card--skipped {
+  border-color: var(--color-border-secondary);
+}
+.card__status {
+  margin: var(--space-2) 0 0;
+}
+.card__status .badge {
+  margin-left: 0;
 }
 /* Swipe en la tarjeta de Hoy: la tarjeta sigue al dedo y deja ver el resultado, en color y en texto ("Hecho" en volt
    a la derecha, "Saltear" en teal a la izquierda). pan-y deja el scroll vertical al navegador; al soltar, la tarjeta
@@ -840,7 +850,10 @@ h3 {
 .form .segmented input {
   min-height: 0;
   padding: 0;
-  accent-color: var(--color-accent);
+}
+/* Sobre el teal de la opción elegida, el radio va en blanco (volt queda para la acción principal) */
+.segmented input {
+  accent-color: var(--color-on-secondary);
 }
 
 /* Buscador de ejercicios del catálogo */
@@ -905,8 +918,12 @@ h3 {
   border: 1px solid var(--color-border-control);
   border-radius: var(--radius);
 }
+/* La opción elegida va rellena de teal, como la pestaña de día elegida */
 .segmented__option--active {
-  border-color: var(--color-accent);
+  background: var(--color-secondary);
+  border-color: var(--color-border-secondary);
+  color: var(--color-on-secondary);
+  font-weight: 700;
 }
 
 /* Gráficos */
@@ -1173,5 +1190,5 @@ h3 {
   text-decoration: underline;
   text-decoration-thickness: 3px;
   text-underline-offset: 6px;
-  text-decoration-color: var(--color-accent);
+  text-decoration-color: currentColor; /* la navegación es teal: volt queda para la acción principal */
 }

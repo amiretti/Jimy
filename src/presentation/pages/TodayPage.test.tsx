@@ -154,6 +154,9 @@ describe('TodayPage: deshacer un swipe', () => {
     renderWithUndo()
     await swipe(200)
     await screen.findByRole('button', { name: 'Deshacer' })
+    // Que la barra termine de montarse (y arranque su reloj) antes de contar: si no, en una máquina cargada el
+    // reloj arranca unos 100 ms tarde y a los 5,1 s todavía no se fue.
+    await act(async () => {})
     // El reloj falso también avanza con el tiempo real (shouldAdvanceTime): se deja margen para una máquina lenta.
     act(() => vi.advanceTimersByTime(3000))
     expect(screen.queryByRole('button', { name: 'Deshacer' })).not.toBeNull()

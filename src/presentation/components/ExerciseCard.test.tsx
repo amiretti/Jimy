@@ -52,6 +52,21 @@ describe('ExerciseCard', () => {
     expect(screen.getByRole('button', { name: 'Guardando…' }).getAttribute('aria-disabled')).toBe('true')
   })
 
+  it('salteado: lo dice en texto y la tarjeta lleva el borde teal, no el volt de hecho', () => {
+    renderCard({ status: 'skipped' })
+    expect(screen.getByText('Salteado')).toBeDefined()
+    const card = screen.getByRole('article')
+    expect(card.classList.contains('card--skipped')).toBe(true)
+    expect(card.classList.contains('card--done')).toBe(false)
+  })
+
+  it('hecho: la tarjeta lleva el borde volt, el tilde queda marcado y no dice "Salteado"', () => {
+    renderCard({ status: 'done' })
+    expect(screen.getByRole('article').classList.contains('card--done')).toBe(true)
+    expect((screen.getByRole('checkbox', { name: 'Hecho' }) as HTMLInputElement).checked).toBe(true)
+    expect(screen.queryByText('Salteado')).toBeNull()
+  })
+
   it('con disabled deshabilita las acciones, como antes', () => {
     renderCard({ disabled: true })
     expect((screen.getByRole('button', { name: 'Registrar serie 1' }) as HTMLButtonElement).disabled).toBe(true)
