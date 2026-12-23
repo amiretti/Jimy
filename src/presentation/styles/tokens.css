@@ -61,4 +61,10 @@
   /* Tamaños táctiles */
   --touch-target: 3rem; /* 48 px: acciones de registro */
   --touch-min: 2.75rem; /* 44 px: resto de controles */
+
+  /* Respuesta al tocar: capa del color del texto del control sobre su fondo
+     (oscurece el volt, aclara el teal y la superficie) */
+  --state-hover: 8%;
+  --state-pressed: 16%;
+  --duration-fast: 150ms;
 }

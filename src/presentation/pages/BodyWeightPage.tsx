@@ -49,7 +49,7 @@ export function BodyWeightPage() {
   return (
     <main className="page">
       <h1>Peso corporal</h1>
-      <form className="form" onSubmit={submit}>
+      <form className="form form--log" onSubmit={submit}>
         <div className="form__row">
           <label htmlFor={weightId}>Peso (kg)</label>
           <input id={weightId} inputMode="decimal" required value={weight} onChange={(e) => setWeight(e.target.value)} />
