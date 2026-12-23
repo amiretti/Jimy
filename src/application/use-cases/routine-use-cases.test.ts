@@ -94,15 +94,12 @@ describe('createRoutineUseCases', () => {
     expect(draft).toEqual(newRoutineDraft(2, '2026-12-14'))
   })
 
-  it('arma una rutina nueva a partir de una existente', async () => {
-    const source = routine(1, { trainer: 'Ana' })
-    const draft = await useCases([source]).newRoutineDraft('r1')
-    expect(draft.name).toBe('Rutina #2')
-    expect(draft.trainer).toBe('Ana')
-  })
-
-  it('si la rutina de base no existe, arma una en blanco', async () => {
-    expect(await useCases([routine(1)]).newRoutineDraft('otra')).toEqual(newRoutineDraft(2, '2026-12-14'))
+  it('duplica una rutina como «Copia de X» y devuelve la copia', async () => {
+    const copy = routine(2, { name: 'Copia de Rutina #1' })
+    const duplicate = vi.fn(async () => copy)
+    const repo = useCases([routine(1)], { duplicate })
+    expect(await repo.duplicateRoutine(routine(1))).toBe(copy)
+    expect(duplicate).toHaveBeenCalledWith('r1', 'Copia de Rutina #1')
   })
 
   it('guarda una rutina válida y devuelve su id', async () => {

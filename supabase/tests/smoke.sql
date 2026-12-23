@@ -21,6 +21,7 @@ grant execute on all functions in schema auth to authenticated;
 \ir ../migrations/20261215120000_update_routine.sql
 \ir ../migrations/20261216120000_delete_routine.sql
 \ir ../migrations/20261218120000_own_exercises.sql
+\ir ../migrations/20261223120000_duplicate_routine_fields.sql
 
 grant execute on all functions in schema public to authenticated;
 -- En Supabase, authenticated ya tiene acceso a extensions.
@@ -734,6 +735,46 @@ begin
   raise notice 'ejercicios propios: OK';
 end $$;
 
+-- Duplicar (#56): así se carga una rutina nueva del profe, así que la copia conserva profe, objetivo y notas, y el origen
+-- tiene que ser una rutina propia sin eliminar.
+do $$
+declare
+  u1 uuid := '11111111-1111-1111-1111-111111111111';
+  src uuid; dup uuid;
+begin
+  insert into routines (name, trainer, goal, notes) values ('Origen 56', 'Profe Ana', 'Fuerza', 'Descanso 90 s') returning id into src;
+  dup := duplicate_routine(src, 'Copia de Origen 56');
+  assert (select (name, trainer, goal, notes, active, started_on, ended_on)
+                 is not distinct from ('Copia de Origen 56', 'Profe Ana', 'Fuerza', 'Descanso 90 s', false, null::date, null::date)
+          from routines where id = dup), 'duplicar: la copia conserva profe, objetivo y notas, y queda planificada';
+  perform delete_routine(src);
+  begin
+    perform duplicate_routine(src, 'X');
+    raise exception 'duplicar: copió una rutina eliminada';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform duplicate_routine(gen_random_uuid(), 'X');
+    raise exception 'duplicar: copió una rutina que no existe';
+  exception when no_data_found then null;
+  end;
+  perform set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+  begin
+    perform duplicate_routine(dup, 'X');
+    raise exception 'duplicar: copió una rutina ajena';
+  exception when no_data_found then null;
+  end;
+  perform set_config('request.jwt.claim.sub', '', false);
+  begin
+    perform duplicate_routine(dup, 'X');
+    raise exception 'duplicar: funcionó sin usuario';
+  exception when insufficient_privilege then null;
+  end;
+  perform set_config('request.jwt.claim.sub', u1::text, false);
+  assert (select count(*) from routines where name = 'X') = 0, 'duplicar: un rechazo dejó una rutina a medias';
+  raise notice 'duplicar con profe, objetivo y notas: OK';
+end $$;
+
 select set_config('request.jwt.claims', '{"app_metadata":{"role":"admin"}}', false);
 do $$ begin
   insert into exercises (name, slug) values ('Prueba admin', 'prueba-admin');
@@ -780,5 +821,6 @@ do $$ begin
   assert not has_function_privilege('anon', 'restore_routine(uuid)', 'execute'), 'anon: puede ejecutar restore_routine';
   assert not has_function_privilege('anon', 'activate_routine(uuid, date)', 'execute'), 'anon: puede ejecutar activate_routine';
   assert not has_function_privilege('anon', 'create_exercise(jsonb)', 'execute'), 'anon: puede ejecutar create_exercise';
+  assert not has_function_privilege('anon', 'duplicate_routine(uuid, text)', 'execute'), 'anon: puede ejecutar duplicate_routine';
   raise notice 'anon (keepalive): OK';
 end $$;

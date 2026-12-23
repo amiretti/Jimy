@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { Routine } from './routine'
 import type { Exercise } from '../catalog/exercise'
 import {
   addDay,
-  draftFromRoutine,
   draftItemFromExercise,
   moveDay,
   moveItem,
@@ -78,69 +76,6 @@ describe('moveDay y moveItem', () => {
     expect(moveItem(day, 0, -1).items.map((i) => i.exerciseId)).toEqual(['e1', 'e2', 'e3'])
     expect(moveItem(day, 2, 1).items.map((i) => i.exerciseId)).toEqual(['e1', 'e2', 'e3'])
     expect(day.items.map((i) => i.exerciseId)).toEqual(['e1', 'e2', 'e3'])
-  })
-})
-
-describe('draftFromRoutine', () => {
-  const source: Routine = {
-    id: 'r1',
-    number: 1,
-    name: 'Rutina noviembre',
-    startedOn: '2026-11-23',
-    active: true,
-    trainer: 'Ana',
-    goal: 'Fuerza',
-    notes: 'Descanso 90 s',
-    days: [
-      {
-        id: 'd1',
-        label: 'A',
-        position: 0,
-        items: [
-          { id: 'i1', position: 0, kind: 'note', name: 'Elongar', load: { type: 'none' }, perSide: false },
-          {
-            id: 'i2',
-            position: 1,
-            kind: 'exercise',
-            exerciseId: 'e1',
-            name: 'Press de banco plano',
-            sets: { min: 4, max: 4 },
-            reps: { min: 8, max: 10 },
-            load: { type: 'kg', min: 40 },
-            warmup: { sets: 1, reps: 10 },
-            perSide: false,
-            notes: 'Bajar lento',
-          },
-        ],
-      },
-    ],
-  }
-
-  it('copia los datos, los días y los ejercicios, con el nombre y las fechas de una rutina nueva', () => {
-    expect(draftFromRoutine(source, 4, '2026-12-14')).toEqual({
-      name: 'Rutina #4',
-      trainer: 'Ana',
-      goal: 'Fuerza',
-      notes: 'Descanso 90 s',
-      days: [
-        {
-          label: 'A',
-          items: [
-            {
-              exerciseId: 'e1',
-              name: 'Press de banco plano',
-              sets: { min: 4, max: 4 },
-              reps: { min: 8, max: 10 },
-              load: { type: 'kg', min: 40 },
-              warmup: { sets: 1, reps: 10 },
-              notes: 'Bajar lento',
-            },
-          ],
-        },
-      ],
-      active: false,
-      startedOn: '2026-12-14',
-    })
   })
 })
 

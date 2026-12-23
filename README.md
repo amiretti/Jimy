@@ -67,7 +67,6 @@ createdb jimy_test && psql -v ON_ERROR_STOP=1 -d jimy_test -f supabase/tests/smo
 
 ## Pendientes de la fase 1
 
-- Duplicar una rutina desde la UI (ya está en SQL, en el repositorio y en el puerto).
 - Traducción al español en el import de free-exercise-db.
 - Pulido visual con la skill UI UX Pro Max sobre la marca ya aplicada.
 - Pasada manual con TalkBack o VoiceOver.
