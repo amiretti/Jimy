@@ -20,7 +20,16 @@ interface Drag {
  * scroll y se abandona (con `touch-action: pan-y` el navegador además lo cancela). Si deja de estar habilitado en el
  * medio del gesto, al soltar no hace nada.
  */
-export function useSwipe({ enabled, onRelease }: { readonly enabled: boolean; readonly onRelease: (dx: number, width: number) => void }) {
+export function useSwipe({
+  enabled,
+  onStart,
+  onRelease,
+}: {
+  readonly enabled: boolean
+  /** El gesto se confirmó horizontal: desde acá la tarjeta sigue al dedo. */
+  readonly onStart?: () => void
+  readonly onRelease: (dx: number, width: number) => void
+}) {
   const drag = useRef<Drag | null>(null)
   const [offset, setOffset] = useState(0)
 
@@ -60,6 +69,7 @@ export function useSwipe({ enabled, onRelease }: { readonly enabled: boolean; re
       }
       // Ya es un swipe: el elemento sigue recibiendo el movimiento aunque el dedo salga de él.
       event.currentTarget.setPointerCapture?.(event.pointerId)
+      onStart?.()
     }
     setOffset(dx)
   }

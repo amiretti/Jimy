@@ -76,6 +76,10 @@ export function ExerciseCard({
   // siguen siendo la vía accesible; el gesto no se anuncia (el texto del resultado es aria-hidden).
   const swipe = useSwipe({
     enabled: !blocked,
+    // La animación del amago le gana al desplazamiento en línea: si empieza un swipe, el amago termina.
+    onStart: () => {
+      if (peek) onPeekEnd?.()
+    },
     onRelease: (dx, width) => {
       const next = swipeResolution(dx, width, status)
       if (!next) return
@@ -83,8 +87,9 @@ export function ExerciseCard({
       void track(next === 'done' ? 'done' : 'skip', () => onSwipe(next))
     },
   })
-  // Fin del amago. Con un listener nativo: React traduce animationend a un nombre con prefijo donde no hay
-  // AnimationEvent. Solo cuenta la animación de la tarjeta: las de adentro (spinner, skeleton) también burbujean.
+  // Fin del amago, también si la animación se cancela (si no, quedaría para siempre). Con listeners nativos: React traduce
+  // animationend a un nombre con prefijo donde no hay AnimationEvent. Solo cuenta la animación de la tarjeta: las de
+  // adentro (spinner, skeleton) también burbujean.
   const cardRef = useRef<HTMLElement>(null)
   useEffect(() => {
     const card = cardRef.current
@@ -93,7 +98,11 @@ export function ExerciseCard({
       if (event.target === card) onPeekEnd?.()
     }
     card.addEventListener('animationend', end)
-    return () => card.removeEventListener('animationend', end)
+    card.addEventListener('animationcancel', end)
+    return () => {
+      card.removeEventListener('animationend', end)
+      card.removeEventListener('animationcancel', end)
+    }
   }, [peek, onPeekEnd])
 
   // Mientras se arrastra manda el gesto; si no, el amago muestra hacia dónde se desliza para marcarlo hecho.
