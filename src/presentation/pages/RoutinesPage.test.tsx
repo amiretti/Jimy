@@ -120,6 +120,14 @@ describe('RoutinesPage', () => {
     expect(link.className).toContain('btn--primary')
   })
 
+  it('si falla la carga, "Reintentar" vuelve a pedir las rutinas', async () => {
+    const list = vi.fn().mockRejectedValueOnce(new Error('sin conexión')).mockResolvedValue(routines)
+    renderPage(list)
+    fireEvent.click(await screen.findByRole('button', { name: 'Reintentar' }))
+    expect((await screen.findAllByRole('listitem')).length).toBe(3)
+    expect(list).toHaveBeenCalledTimes(2)
+  })
+
   it('si falla la carga lo avisa y se puede crear una rutina igual', async () => {
     renderPage(() => Promise.reject(new Error('sin conexión')))
     expect((await screen.findByRole('alert')).textContent).toBe('No se pudieron cargar las rutinas.')

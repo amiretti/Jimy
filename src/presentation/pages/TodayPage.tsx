@@ -5,6 +5,7 @@ import type { SetDraft, SetKind } from '@domain/session/session'
 import type { ItemStatus } from '@domain/session/progress'
 import { useServices } from '../hooks/services'
 import { BusyButton } from '../components/BusyButton'
+import { LoadError } from '../components/LoadError'
 import { checkboxId, ExerciseCard } from '../components/ExerciseCard'
 import { UndoBar } from '../components/UndoBar'
 import { markSwipeHintSeen, shouldShowSwipeHint } from '../swipe-hint'
@@ -97,19 +98,7 @@ export function TodayPage() {
     return error || pending === 'retry' ? (
       <main className="page">
         <h1>No pudimos cargar tu rutina</h1>
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-        <BusyButton
-          className="btn btn--primary btn--block"
-          pending={pending === 'retry'}
-          pendingLabel="Reintentando…"
-          onClick={() => run('retry', async () => {})}
-        >
-          Reintentar
-        </BusyButton>
+        <LoadError message={error ?? ''} pending={pending === 'retry'} onRetry={() => run('retry', async () => {})} />
       </main>
     ) : (
       <main className="page">
@@ -126,16 +115,22 @@ export function TodayPage() {
     return (
       <main className="page">
         <h1>Todavía no tenés rutina</h1>
-        <p>Cargá la rutina inicial para arrancar.</p>
-        <BusyButton
-          className="btn btn--primary btn--block"
-          pending={pending === 'seed'}
-          pendingLabel="Cargando rutina…"
-          onClick={() => run('seed', uc.seedInitialRoutine)}
-        >
-          Cargar rutina inicial
-        </BusyButton>
-        {error && <p role="alert" className="error">{error}</p>}
+        <div className="empty">
+          <p className="status">Cargá la rutina inicial para arrancar.</p>
+          <BusyButton
+            className="btn btn--primary"
+            pending={pending === 'seed'}
+            pendingLabel="Cargando rutina…"
+            onClick={() => run('seed', uc.seedInitialRoutine)}
+          >
+            Cargar rutina inicial
+          </BusyButton>
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+        </div>
       </main>
     )
   }
@@ -190,16 +185,17 @@ export function TodayPage() {
 
   return (
     <main className="page">
-      <header className="page__header">
+      {/* Rutina, título y días en filas propias: en una sola fila se apretaban y se separaban a los bordes */}
+      <header className="today-header">
         <p className="page__subtitle">{routine.name}</p>
         <h1>Hoy · Día {selectedLabel}</h1>
         <nav aria-label="Día de la rutina">
-          <ul className="tabs">
+          <ul className="day-tabs">
             {routine.days.map((d) => (
               <li key={d.id}>
                 <button
                   type="button"
-                  className={`tab${d.id === selectedId ? ' tab--active' : ''}`}
+                  className="day-tab"
                   aria-pressed={d.id === selectedId}
                   disabled={busy || (session !== null && d.id !== day.id)}
                   onClick={() => {

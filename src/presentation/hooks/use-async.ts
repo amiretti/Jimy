@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 export type AsyncState<T> = { readonly status: 'loading' } | { readonly status: 'ready'; readonly value: T } | { readonly status: 'error' }
 
@@ -23,4 +23,19 @@ export function useAsync<T>(load: () => Promise<T>): AsyncState<T> {
   }, [load])
 
   return result?.load === load ? result.state : LOADING
+}
+
+/**
+ * Como useAsync, con `reload` para volver a pedir (el "Reintentar" de un error de carga, o refrescar después de
+ * guardar). Mientras vuelve a pedir, el estado es `loading`.
+ */
+export function useRetryableAsync<T>(load: () => Promise<T>): { readonly state: AsyncState<T>; readonly reload: () => void } {
+  const [attempt, setAttempt] = useState(0)
+  // Cada intento es otra función de carga: useAsync la corre de nuevo y descarta lo que llegue del intento anterior.
+  const current = useMemo(() => {
+    void attempt
+    return () => load()
+  }, [load, attempt])
+  const reload = useCallback(() => setAttempt((n) => n + 1), [])
+  return { state: useAsync(current), reload }
 }

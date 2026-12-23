@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { ServicesProvider, type Services } from '../hooks/services'
 import { BodyWeightPage } from './BodyWeightPage'
@@ -39,5 +39,22 @@ describe('BodyWeightPage', () => {
     await screen.findByText('Todavía no hay datos para graficar.')
     submit('80')
     expect(await screen.findByText('Peso guardado.')).toBeDefined()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('si falla al guardar lo muestra como error', async () => {
+    renderPage({ bodyWeightTrend: async () => [], logBodyWeight: () => Promise.reject(new Error('El peso tiene que ser mayor a 0.')) })
+    await screen.findByText('Todavía no hay datos para graficar.')
+    submit('0')
+    expect((await screen.findByRole('alert')).textContent).toBe('El peso tiene que ser mayor a 0.')
+  })
+
+  it('si falla la carga de la tendencia lo dice y "Reintentar" vuelve a pedirla', async () => {
+    const trend = vi.fn().mockRejectedValueOnce(new Error('sin red')).mockResolvedValue([])
+    renderPage({ bodyWeightTrend: trend })
+    expect((await screen.findByRole('alert')).textContent).toBe('No se pudo cargar tu tendencia de peso.')
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByText('Todavía no hay datos para graficar.')).toBeDefined()
+    expect(trend).toHaveBeenCalledTimes(2)
   })
 })

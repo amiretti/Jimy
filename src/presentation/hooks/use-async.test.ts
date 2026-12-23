@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { useAsync } from './use-async'
+import { useAsync, useRetryableAsync } from './use-async'
 
 /** Promesa que el test resuelve o rechaza cuando quiere. */
 function deferred<T>() {
@@ -45,6 +45,18 @@ describe('useAsync', () => {
     rerender({ load: loadSecond })
 
     expect(result.current).toEqual({ status: 'loading' })
+  })
+
+  it('con useRetryableAsync, reintentar después de un error vuelve a pedir y muestra el resultado', async () => {
+    let calls = 0
+    const load = () => (++calls === 1 ? Promise.reject(new Error('sin red')) : Promise.resolve('B'))
+    const { result } = renderHook(() => useRetryableAsync(load))
+
+    await waitFor(() => expect(result.current.state).toEqual({ status: 'error' }))
+    act(() => result.current.reload())
+    expect(result.current.state).toEqual({ status: 'loading' })
+    await waitFor(() => expect(result.current.state).toEqual({ status: 'ready', value: 'B' }))
+    expect(calls).toBe(2)
   })
 
   it('ignora la respuesta de una carga anterior que llega tarde', async () => {

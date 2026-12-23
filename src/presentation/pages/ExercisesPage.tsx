@@ -3,7 +3,8 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { sortExercisesByName, type Exercise, type OwnExercise } from '@domain/catalog/exercise'
 import { ExerciseNotEditableError } from '@application/use-cases/routine-use-cases'
 import { useServices } from '../hooks/services'
-import { useAsync } from '../hooks/use-async'
+import { useRetryableAsync } from '../hooks/use-async'
+import { LoadError } from '../components/LoadError'
 import { CardSkeleton, Loading } from '../components/Skeleton'
 import { NewExerciseForm } from '../components/NewExerciseForm'
 import { ConfirmAction } from '../components/ConfirmAction'
@@ -26,7 +27,7 @@ function noticeFrom(state: unknown): string {
  */
 export function ExercisesPage({ isAdmin = false }: { readonly isAdmin?: boolean }) {
   const { routines } = useServices()
-  const state = useAsync(routines.listMyExercises)
+  const { state, reload } = useRetryableAsync(routines.listMyExercises)
   // Los creados acá entran a la lista sin volver a pedirla.
   const [created, setCreated] = useState<readonly OwnExercise[]>([])
   const [creating, setCreating] = useState(false)
@@ -122,11 +123,7 @@ export function ExercisesPage({ isAdmin = false }: { readonly isAdmin?: boolean 
           </div>
         </Loading>
       )}
-      {state.status === 'error' && (
-        <p role="alert" className="error">
-          No se pudieron cargar tus ejercicios.
-        </p>
-      )}
+      {state.status === 'error' && <LoadError message="No se pudieron cargar tus ejercicios." onRetry={reload} />}
       {empty && (
         <div className="empty">
           <p className="status">Todavía no creaste ejercicios.</p>
