@@ -153,6 +153,7 @@ Reglas: sin emoji en la interfaz; sin culpa ni presión (nunca "no fuiste", "per
 ## Movimiento e interacción
 
 - Transiciones cortas: 150–250 ms, easing de salida. La barra de avance crece en 300 ms.
+- **Al tocar:** botones, pestañas, tarjetas que abren un detalle y la barra de abajo responden al instante con una capa del color de su texto sobre el fondo (16 % al tocar, 8 % al pasar el mouse en pantallas con hover). Oscurece el volt y aclara el teal, sin cambiar el tamaño.
 - Al completar un ítem, la tarjeta se marca con volt y el porcentaje se anuncia.
 - **Swipe en las tarjetas:** derecha para hecho (feedback volt), izquierda para saltear (feedback teal), con "Deshacer" durante 5 s. El tilde y el botón Saltear siguen visibles como alternativa accesible.
 - Con `prefers-reduced-motion`, sin animaciones: los cambios de estado son inmediatos.

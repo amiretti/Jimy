@@ -22,11 +22,22 @@ export function LineChartWithTable<T extends { date: string }>({ title, unit, da
       <figcaption className="chart__title">{title}</figcaption>
       <div className="chart__plot" aria-hidden="true">
         <ResponsiveContainer width="100%" height={220}>
-          <LineChart data={[...rows]} margin={{ top: 8, right: 8, bottom: 0, left: -16 }}>
+          <LineChart data={[...rows]} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
             <CartesianGrid stroke="var(--color-border)" vertical={false} />
             <XAxis dataKey="date" tickFormatter={formatDate} stroke="var(--color-muted)" fontSize={12} />
-            <YAxis stroke="var(--color-muted)" fontSize={12} domain={['auto', 'auto']} unit={` ${unit}`} />
-            <Tooltip labelFormatter={(d) => formatDate(String(d))} />
+            <YAxis stroke="var(--color-muted)" fontSize={12} domain={['auto', 'auto']} unit={` ${unit}`} width="auto" />
+            {/* Con los colores de la marca: la caja blanca por defecto dejaba la fecha blanca sobre blanco */}
+            <Tooltip
+              labelFormatter={(d) => formatDate(String(d))}
+              contentStyle={{
+                background: 'var(--color-surface)',
+                border: '1px solid var(--color-border-control)',
+                borderRadius: 'var(--radius-sm)',
+              }}
+              labelStyle={{ color: 'var(--color-text)', fontWeight: 700 }}
+              itemStyle={{ color: 'var(--color-text)' }}
+              cursor={{ stroke: 'var(--color-border-control)' }}
+            />
             {series.map((s, i) => (
               <Line
                 key={s.key}

@@ -111,7 +111,9 @@ h3 {
   font: inherit;
   cursor: pointer;
 }
-.btn:disabled {
+.btn:disabled,
+.tab:disabled,
+.day-tab:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
@@ -154,6 +156,31 @@ h3 {
 /* En curso: sigue enfocable (aria-disabled) y no se apaga como un botón deshabilitado */
 .btn[aria-disabled='true'] {
   cursor: progress;
+}
+
+/* Respuesta al tocar: una capa del color del texto encima del fondo (sombra interior, así no cambia el tamaño
+   ni pisa el borde). Oscurece el volt y aclara el teal y la superficie. Sin el resaltado gris del navegador.
+   Deshabilitados y en curso no responden. Las tarjetas que abren un detalle responden cuando se toca su link. */
+.btn,
+.tab,
+.day-tab,
+.draft-item__toggle,
+.bottom-nav a,
+.routine-card,
+.exercise-card {
+  -webkit-tap-highlight-color: transparent;
+  transition: box-shadow var(--duration-fast) ease-out;
+}
+@media (hover: hover) {
+  :is(.btn, .tab, .day-tab, .draft-item__toggle, .bottom-nav a):not(:disabled, [aria-disabled='true']):hover,
+  :is(.routine-card, .exercise-card):has(.routine-card__link:hover, .exercise-card__link:hover) {
+    box-shadow: inset 0 0 0 100vmax color-mix(in srgb, currentColor var(--state-hover), transparent);
+  }
+}
+:is(.btn, .tab, .day-tab, .draft-item__toggle, .bottom-nav a):not(:disabled, [aria-disabled='true']):active,
+:is(.routine-card, .exercise-card):has(.routine-card__link:active, .exercise-card__link:active) {
+  box-shadow: inset 0 0 0 100vmax color-mix(in srgb, currentColor var(--state-pressed), transparent);
+  transition-duration: 0s;
 }
 
 /* Carga: spinner para acciones, skeletons para contenido.
@@ -307,6 +334,7 @@ h3 {
   background: transparent;
   color: var(--color-text);
   font: inherit;
+  cursor: pointer;
 }
 .tab--active {
   background: var(--color-secondary);
@@ -468,11 +496,21 @@ h3 {
 .card__actions .btn--primary {
   flex: 1;
 }
+/* Todo lo que se toca en una tarjeta de Hoy es una acción de registro: 48 px */
+.card__actions .btn,
+.card__footer .btn {
+  min-height: var(--touch-target);
+}
 .card__footer {
   display: flex;
   justify-content: space-between;
   align-items: center;
   margin-top: var(--space-3);
+}
+.card__footer > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target);
 }
 .badge {
   margin-left: var(--space-2);
@@ -540,6 +578,9 @@ h3 {
   color: var(--color-text);
   border: 1px solid var(--color-border-control);
   border-radius: var(--radius);
+}
+.form--log input {
+  min-height: var(--touch-target);
 }
 .form textarea {
   resize: vertical;
@@ -875,6 +916,10 @@ h3 {
 .chart__title {
   font-weight: 700;
   margin-bottom: var(--space-2);
+}
+.chart__table summary {
+  line-height: var(--touch-target);
+  cursor: pointer;
 }
 .chart__table table {
   width: 100%;
