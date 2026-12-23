@@ -170,6 +170,27 @@ describe('TodayPage: deshacer un swipe', () => {
     expect(screen.queryByRole('button', { name: 'Deshacer' })).not.toBeNull()
   })
 
+  it('tildar o saltear con los botones después de un swipe cierra "Deshacer": no pisa lo más nuevo', async () => {
+    const { restoreItemResolution } = renderWithUndo()
+    await swipe(200)
+    await screen.findByRole('button', { name: 'Deshacer' })
+    const card = screen.getByRole('article', { name: NAME })
+    fireEvent.click(await within(card).findByRole('button', { name: 'Saltear' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Deshacer' })).toBeNull())
+    expect(restoreItemResolution).not.toHaveBeenCalled()
+  })
+
+  it('terminar la sesión cierra "Deshacer"', async () => {
+    const finishSession = vi.fn(async () => {})
+    const restoreItemResolution = vi.fn(async () => {})
+    renderToday({ loadToday: async () => withSession(), resolveItem: async () => {}, restoreItemResolution, finishSession })
+    await swipe(200)
+    await screen.findByRole('button', { name: 'Deshacer' })
+    fireEvent.click(screen.getByRole('button', { name: 'Terminar sesión' }))
+    await waitFor(() => expect(finishSession).toHaveBeenCalledWith('s1'))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Deshacer' })).toBeNull())
+  })
+
   it('tildar o saltear con los botones no muestra "Deshacer": se revierten con el mismo botón', async () => {
     const { resolveItem } = renderWithUndo()
     const card = await screen.findByRole('article', { name: NAME })

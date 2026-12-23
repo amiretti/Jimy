@@ -153,8 +153,10 @@ export function TodayPage() {
       await uc.logSet({ sessionId: s.id, exerciseId, setNumber, kind, ...draft })
     })
 
+  // Resolver a mano (o terminar) cierra "Deshacer": volver al estado de antes del swipe pisaría lo más nuevo.
   const onResolve = (itemId: string) => (status: ItemStatus | null) =>
     run('item', async () => {
+      setUndo(null)
       const s = await ensureSession()
       await uc.resolveItem(s.id, itemId, status)
     })
@@ -242,7 +244,12 @@ export function TodayPage() {
               pending={pending === 'finish'}
               pendingLabel="Terminando…"
               disabled={busy}
-              onClick={() => run('finish', () => uc.finishSession(session.id))}
+              onClick={() =>
+                run('finish', async () => {
+                  setUndo(null)
+                  await uc.finishSession(session.id)
+                })
+              }
             >
               Terminar sesión
             </BusyButton>
