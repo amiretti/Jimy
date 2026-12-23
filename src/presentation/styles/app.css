@@ -992,6 +992,11 @@ h3 {
 .routine-actions .btn {
   flex: 1 1 12rem;
 }
+/* El error de duplicar ocupa toda la fila, debajo de los botones */
+.routine-actions__error {
+  flex-basis: 100%;
+  margin: 0;
+}
 /* Días de la rutina: pestañas de 48 px que se desplazan si no entran. La elegida va rellena de teal
    (no solo cambia el color: cambia el relleno); volt queda para la acción principal. */
 .day-tabs {

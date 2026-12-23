@@ -62,6 +62,9 @@ export interface Routine {
   readonly deletedAt?: string
 }
 
+/** Nombre de la copia al duplicar una rutina. */
+export const duplicateName = (name: string) => `Copia de ${name}`
+
 export type RoutineStatus = 'planned' | 'active' | 'ended'
 
 /** Planificada si nunca se empezó; finalizada si se entrenó y se cambió por otra. */

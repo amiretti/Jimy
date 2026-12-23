@@ -45,6 +45,11 @@ function RoutinesProbe() {
   return <p data-testid="listado">{(state as { notice?: string } | null)?.notice ?? 'sin aviso'}</p>
 }
 
+/** El editor, reducido a la ruta a la que llegó. */
+function EditorProbe() {
+  return <p data-testid="editor">{useLocation().pathname}</p>
+}
+
 /** La URL actual del detalle, para ver qué día queda guardado. */
 function SearchProbe() {
   return <p data-testid="busqueda">{useLocation().search}</p>
@@ -55,8 +60,9 @@ function renderPage(
   activateRoutine: (id: string) => Promise<Routine | null> = async () => null,
   deleteRoutine: (id: string) => Promise<void> = async () => {},
   entry = '/rutinas/r1',
+  duplicateRoutine: (routine: Routine) => Promise<Routine> = async (r) => ({ ...r, id: 'r9', name: `Copia de ${r.name}`, active: false }),
 ) {
-  const services = { routines: { getRoutine, activateRoutine, deleteRoutine } } as unknown as Services
+  const services = { routines: { getRoutine, activateRoutine, deleteRoutine, duplicateRoutine } } as unknown as Services
   return render(
     <ServicesProvider services={services}>
       <MemoryRouter initialEntries={[entry]}>
@@ -71,6 +77,7 @@ function renderPage(
             }
           />
           <Route path="/rutinas" element={<RoutinesProbe />} />
+          <Route path="/rutinas/:routineId/editar" element={<EditorProbe />} />
         </Routes>
       </MemoryRouter>
     </ServicesProvider>,
@@ -201,16 +208,44 @@ describe('RoutinePage', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('No se pudo cargar la rutina.')
   })
 
-  it('ofrece crear una rutina nueva a partir de esta', async () => {
-    renderPage(async () => routine)
-    const link = await screen.findByRole('link', { name: 'Crear una rutina a partir de esta' })
-    expect(link.getAttribute('href')).toBe('/rutinas/nueva?desde=r1')
+  it('"Duplicar" crea la copia y abre su editor; ya no ofrece la rutina nueva precargada', async () => {
+    const duplicate = vi.fn(async (r: Routine) => ({ ...r, id: 'r9', name: `Copia de ${r.name}`, active: false }))
+    renderPage(async () => routine, undefined, undefined, undefined, duplicate)
+    fireEvent.click(await screen.findByRole('button', { name: 'Duplicar' }))
+    expect((await screen.findByTestId('editor')).textContent).toBe('/rutinas/r9/editar')
+    expect(duplicate).toHaveBeenCalledWith(routine)
   })
 
-  it('el id va escapado en el enlace, para que se lea completo del otro lado', async () => {
-    renderPage(async () => ({ ...routine, id: 'r1&x#y' }))
-    const link = await screen.findByRole('link', { name: 'Crear una rutina a partir de esta' })
-    expect(link.getAttribute('href')).toBe('/rutinas/nueva?desde=r1%26x%23y')
+  it('el detalle no ofrece "Crear una rutina a partir de esta"', async () => {
+    renderPage(async () => routine)
+    await screen.findByRole('button', { name: 'Duplicar' })
+    expect(screen.queryByRole('link', { name: 'Crear una rutina a partir de esta' })).toBeNull()
+  })
+
+  it('el id de la copia va escapado en la ruta del editor', async () => {
+    renderPage(async () => routine, undefined, undefined, undefined, async (r) => ({ ...r, id: 'r9&x#y', active: false }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Duplicar' }))
+    expect((await screen.findByTestId('editor')).textContent).toBe('/rutinas/r9%26x%23y/editar')
+  })
+
+  it('mientras duplica lo indica y no admite otro toque', async () => {
+    const duplicate = vi.fn(() => new Promise<Routine>(() => {}))
+    renderPage(async () => routine, undefined, undefined, undefined, duplicate)
+    const button = await screen.findByRole('button', { name: 'Duplicar' })
+    fireEvent.click(button)
+    expect(button.textContent).toBe('Duplicando…')
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(button)
+    expect(duplicate).toHaveBeenCalledTimes(1)
+  })
+
+  it('si falla al duplicar lo dice y deja probar de nuevo', async () => {
+    const duplicate = vi.fn(() => Promise.reject(new Error('sin conexión')))
+    renderPage(async () => routine, undefined, undefined, undefined, duplicate)
+    fireEvent.click(await screen.findByRole('button', { name: 'Duplicar' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('No se pudo duplicar la rutina. Probá de nuevo.')
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicar' }))
+    expect(duplicate).toHaveBeenCalledTimes(2)
   })
 
   it('ofrece modificar la rutina, con el id escapado', async () => {

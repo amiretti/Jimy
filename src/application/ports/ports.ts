@@ -33,7 +33,7 @@ export interface RoutineRepository {
   list(): Promise<Routine[]>
   /** Detalle de una rutina; `null` si no existe o está eliminada. */
   get(routineId: string): Promise<Routine | null>
-  /** Copia días e ítems de la rutina activa en una nueva (inactiva hasta confirmar). */
+  /** Copia una rutina propia (datos, días e ítems, sin los archivados) en una nueva con ese nombre, planificada. */
   duplicate(routineId: string, name: string): Promise<Routine>
   /** Activa la rutina y archiva la anterior. */
   activate(routineId: string): Promise<void>

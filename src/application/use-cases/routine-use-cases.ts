@@ -1,6 +1,5 @@
-import { sortDeletedRoutines, sortRoutines } from '@domain/routine/routine'
+import { duplicateName, sortDeletedRoutines, sortRoutines, type Routine } from '@domain/routine/routine'
 import {
-  draftFromRoutine,
   hasErrors,
   newRoutineDraft,
   validateRoutineDraft,
@@ -65,10 +64,14 @@ export function createRoutineUseCases({ routines, catalog, today }: RoutineDeps)
     getRoutine: (routineId: string) => routines.get(routineId),
 
     /** Rutina nueva en blanco, o a partir de otra si se indica y existe. */
-    newRoutineDraft: async (fromRoutineId?: string): Promise<RoutineDraft> => {
-      const [number, source] = await Promise.all([routines.nextNumber(), fromRoutineId ? routines.get(fromRoutineId) : null])
-      return source ? draftFromRoutine(source, number, today()) : newRoutineDraft(number, today())
-    },
+    newRoutineDraft: async (): Promise<RoutineDraft> => newRoutineDraft(await routines.nextNumber(), today()),
+
+    /**
+     * Duplica una rutina como «Copia de X», planificada, con sus datos, días e ítems tal cual (nombres del profe, notas,
+     * superseries, por lado, variantes): así se carga una rutina nueva del profe, que después se ajusta y se activa.
+     */
+    duplicateRoutine: (routine: Pick<Routine, 'id' | 'name'>): Promise<Routine> =>
+      routines.duplicate(routine.id, duplicateName(routine.name)),
 
     /** Valida con las reglas del dominio antes de guardar; devuelve el id de la rutina creada. */
     createRoutine: async (draft: RoutineDraft): Promise<string> => {

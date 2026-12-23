@@ -1,5 +1,5 @@
 import type { Exercise } from '../catalog/exercise'
-import type { LoadPrescription, Range, Routine, RoutineItemKind } from './routine'
+import type { LoadPrescription, Range, RoutineItemKind } from './routine'
 
 /**
  * Ítem de una rutina que se está creando o modificando: un ejercicio del catálogo con su prescripción o,
@@ -98,40 +98,6 @@ export function newRoutineDraft(nextNumber: number, today: string): RoutineDraft
     days: [0, 1, 2].map((i) => ({ label: dayLabel(i), items: [] })),
     active: false,
     startedOn: today,
-  }
-}
-
-/** Rutina nueva a partir de una existente: mismos datos, días y ejercicios, pero con nombre nuevo y sin fechas. */
-export function draftFromRoutine(source: Routine, nextNumber: number, today: string): RoutineDraft {
-  return {
-    ...newRoutineDraft(nextNumber, today),
-    trainer: source.trainer ?? '',
-    goal: source.goal ?? '',
-    notes: source.notes ?? '',
-    days: [...source.days]
-      .sort((a, b) => a.position - b.position)
-      .map((day) => ({
-        label: day.label,
-        items: [...day.items]
-          .sort((a, b) => a.position - b.position)
-          // Solo los ejercicios del catálogo: las notas ("elongar") no forman parte del editor.
-          .flatMap((item) =>
-            item.kind === 'exercise' && item.exerciseId
-              ? [
-                  {
-                    exerciseId: item.exerciseId,
-                    name: item.name,
-                    sets: item.sets,
-                    reps: item.reps,
-                    durationS: item.durationS,
-                    load: item.load,
-                    warmup: item.warmup,
-                    notes: item.notes,
-                  },
-                ]
-              : [],
-          ),
-      })),
   }
 }
 

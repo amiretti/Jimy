@@ -7,6 +7,7 @@ import { RoutineMeta, RoutineStatusBadge } from '../components/RoutineInfo'
 import { CardSkeleton, Loading, Skeleton } from '../components/Skeleton'
 import { DeleteRoutine } from '../components/DeleteRoutine'
 import { RoutineDays, withDay } from '../components/RoutineDays'
+import { BusyButton } from '../components/BusyButton'
 import { ROUTINES_NOTICE } from './RoutinesPage'
 
 const BackLink = () => (
@@ -68,9 +69,7 @@ export function RoutinePage() {
         <Link to={withDay(`/rutinas/${encodeURIComponent(routine.id)}/editar`, params)} className="btn btn--secondary btn--link">
           Modificar
         </Link>
-        <Link to={`/rutinas/nueva?desde=${encodeURIComponent(routine.id)}`} className="btn btn--secondary btn--link">
-          Crear una rutina a partir de esta
-        </Link>
+        <DuplicateRoutine routine={routine} />
       </div>
       <RoutineDays days={routine.days} />
       {routine.active ? (
@@ -82,6 +81,39 @@ export function RoutinePage() {
         />
       )}
     </main>
+  )
+}
+
+/**
+ * Duplicar: crea «Copia de X», planificada, con todo lo de esta, y abre su editor para ajustarla. Así se carga una rutina
+ * nueva del profe a partir de la actual.
+ */
+function DuplicateRoutine({ routine }: { readonly routine: Routine }) {
+  const { routines } = useServices()
+  const navigate = useNavigate()
+  const [state, setState] = useState<'idle' | 'busy' | 'error'>('idle')
+
+  async function duplicate() {
+    setState('busy')
+    try {
+      const copy = await routines.duplicateRoutine(routine)
+      navigate(`/rutinas/${encodeURIComponent(copy.id)}/editar`)
+    } catch {
+      setState('error')
+    }
+  }
+
+  return (
+    <>
+      <BusyButton className="btn btn--secondary" pending={state === 'busy'} pendingLabel="Duplicando…" onClick={duplicate}>
+        Duplicar
+      </BusyButton>
+      {state === 'error' && (
+        <p role="alert" className="error routine-actions__error">
+          No se pudo duplicar la rutina. Probá de nuevo.
+        </p>
+      )}
+    </>
   )
 }
 
