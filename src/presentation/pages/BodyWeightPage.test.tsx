@@ -42,6 +42,20 @@ describe('BodyWeightPage', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
+  it('después de guardar, la tendencia que se veía queda a la vista mientras se actualiza', async () => {
+    const trend = vi
+      .fn()
+      .mockResolvedValueOnce([{ date: '2026-12-20', weightKg: 80, movingAvg7: 80 }])
+      .mockReturnValue(never())
+    renderPage({ bodyWeightTrend: trend, logBodyWeight: async () => {} })
+    expect(await screen.findByText('Tendencia (media móvil de 7 días)')).toBeDefined()
+    submit('79')
+    await screen.findByText('Peso guardado.')
+    expect(trend).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('Tendencia (media móvil de 7 días)')).toBeDefined()
+    expect(screen.queryByRole('status', { name: 'Cargando tu tendencia de peso…' })).toBeNull()
+  })
+
   it('si falla al guardar lo muestra como error', async () => {
     renderPage({ bodyWeightTrend: async () => [], logBodyWeight: () => Promise.reject(new Error('El peso tiene que ser mayor a 0.')) })
     await screen.findByText('Todavía no hay datos para graficar.')

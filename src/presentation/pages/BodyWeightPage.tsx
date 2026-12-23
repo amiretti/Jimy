@@ -11,7 +11,7 @@ const today = () => new Date().toLocaleDateString('sv-SE') // YYYY-MM-DD en hora
 /** Peso corporal: opcional, sin recordatorios. */
 export function BodyWeightPage() {
   const { progress } = useServices()
-  const { state, reload } = useRetryableAsync(progress.bodyWeightTrend)
+  const { state, reload, refresh } = useRetryableAsync(progress.bodyWeightTrend)
   const [saving, setSaving] = useState(false)
   const [weight, setWeight] = useState('')
   const [date, setDate] = useState(today)
@@ -29,7 +29,7 @@ export function BodyWeightPage() {
       await progress.logBodyWeight({ date, weightKg: Number(weight.replace(',', '.')) })
       setFeedback({ ok: true, text: 'Peso guardado.' })
       setWeight('')
-      reload()
+      refresh()
     } catch (err) {
       setFeedback({ ok: false, text: err instanceof Error ? err.message : 'No se pudo guardar.' })
     } finally {

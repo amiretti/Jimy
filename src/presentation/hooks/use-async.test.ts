@@ -59,6 +59,24 @@ describe('useAsync', () => {
     expect(calls).toBe(2)
   })
 
+  it('con useRetryableAsync, refresh deja el valor anterior a la vista mientras vuelve a pedir, y también si falla', async () => {
+    const second = deferred<string>()
+    const third = deferred<string>()
+    let calls = 0
+    const load = () => [Promise.resolve('A'), second.promise, third.promise][calls++]!
+    const { result } = renderHook(() => useRetryableAsync(load))
+    await waitFor(() => expect(result.current.state).toEqual({ status: 'ready', value: 'A' }))
+
+    act(() => result.current.refresh())
+    expect(result.current.state).toEqual({ status: 'ready', value: 'A' })
+    await act(async () => second.resolve('B'))
+    expect(result.current.state).toEqual({ status: 'ready', value: 'B' })
+
+    act(() => result.current.refresh())
+    await act(async () => third.reject(new Error('sin red')))
+    expect(result.current.state).toEqual({ status: 'ready', value: 'B' })
+  })
+
   it('ignora la respuesta de una carga anterior que llega tarde', async () => {
     const first = deferred<string>()
     const second = deferred<string>()

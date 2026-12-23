@@ -26,16 +26,34 @@ export function useAsync<T>(load: () => Promise<T>): AsyncState<T> {
 }
 
 /**
- * Como useAsync, con `reload` para volver a pedir (el "Reintentar" de un error de carga, o refrescar después de
- * guardar). Mientras vuelve a pedir, el estado es `loading`.
+ * Como useAsync, con dos formas de volver a pedir:
+ * - `reload` (el "Reintentar" de un error de carga): mientras pide, el estado es `loading`.
+ * - `refresh` (actualizar después de guardar): lo que se veía queda a la vista hasta que llega lo nuevo, y también si
+ *   falla, así la pantalla no parpadea ni cambia un dato por un error.
  */
-export function useRetryableAsync<T>(load: () => Promise<T>): { readonly state: AsyncState<T>; readonly reload: () => void } {
+export function useRetryableAsync<T>(load: () => Promise<T>): {
+  readonly state: AsyncState<T>
+  readonly reload: () => void
+  readonly refresh: () => void
+} {
   const [attempt, setAttempt] = useState(0)
+  // Lo último que se mostró listo, cuando se actualiza con refresh.
+  const [kept, setKept] = useState<{ readonly value: T } | null>(null)
   // Cada intento es otra función de carga: useAsync la corre de nuevo y descarta lo que llegue del intento anterior.
   const current = useMemo(() => {
     void attempt
     return () => load()
   }, [load, attempt])
-  const reload = useCallback(() => setAttempt((n) => n + 1), [])
-  return { state: useAsync(current), reload }
+  const state = useAsync(current)
+  const shown: AsyncState<T> = state.status !== 'ready' && kept ? { status: 'ready', value: kept.value } : state
+
+  const reload = useCallback(() => {
+    setKept(null)
+    setAttempt((n) => n + 1)
+  }, [])
+  const refresh = () => {
+    if (shown.status === 'ready') setKept({ value: shown.value })
+    setAttempt((n) => n + 1)
+  }
+  return { state: shown, reload, refresh }
 }
