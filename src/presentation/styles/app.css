@@ -394,6 +394,21 @@ h3 {
   background: var(--color-secondary);
   color: var(--color-on-secondary);
 }
+/* Amago de swipe (una sola vez, la primera vez que se abre Hoy): la primera tarjeta se corre a la derecha y vuelve,
+   dejando ver "Hecho" detrás. Con prefers-reduced-motion no se ofrece (y la regla global apaga la animación). */
+.swipe--peek > .card {
+  animation: swipe-peek 1.2s ease-in-out 0.6s;
+}
+@keyframes swipe-peek {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  40%,
+  60% {
+    transform: translateX(25%);
+  }
+}
 /* "Deshacer" después de un swipe: pegada abajo, sobre la navegación. Es sticky y va al final de la página, así que al
    llegar al fondo queda debajo de "Terminar sesión" y nunca lo tapa. */
 .undo {

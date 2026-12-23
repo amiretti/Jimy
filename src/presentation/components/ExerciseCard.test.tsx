@@ -242,6 +242,17 @@ describe('ExerciseCard: swipe', () => {
     expect(onResolve).toHaveBeenCalledWith('done')
   })
 
+  it('el amago muestra "Hecho" detrás de la tarjeta, sin anunciarlo, y avisa cuando termina', () => {
+    const onPeekEnd = vi.fn()
+    const onResolve = vi.fn(async () => {})
+    const { container } = renderCard({ peek: true, onPeekEnd, onResolve })
+    expect(container.querySelector('.swipe')?.classList.contains('swipe--peek')).toBe(true)
+    expect(screen.getByText('Hecho', { selector: '.swipe__hint' }).getAttribute('aria-hidden')).toBe('true')
+    fireEvent.animationEnd(card())
+    expect(onPeekEnd).toHaveBeenCalledTimes(1)
+    expect(onResolve).not.toHaveBeenCalled()
+  })
+
   it('una nota también se resuelve con swipe', () => {
     const onResolve = vi.fn(async () => {})
     renderCard({ item: { ...item, kind: 'note', exerciseId: undefined, name: 'Elongar' }, onResolve })
