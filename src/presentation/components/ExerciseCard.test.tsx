@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import type { RoutineItem } from '@domain/routine/routine'
@@ -56,5 +56,140 @@ describe('ExerciseCard', () => {
     renderCard({ disabled: true })
     expect((screen.getByRole('button', { name: 'Registrar serie 1' }) as HTMLButtonElement).disabled).toBe(true)
     expect((screen.getByRole('button', { name: 'Saltear' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+})
+
+describe('ExerciseCard: swipe', () => {
+  const WIDTH = 300 // el umbral (40 %) es 120 px
+
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: WIDTH } as DOMRect)
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  const card = () => screen.getByRole('article')
+  const pointer = (clientX: number, clientY: number) => ({ pointerId: 1, isPrimary: true, button: 0, clientX, clientY })
+
+  /** Arrastra desde (x, 100) en pasos: el primero decide el eje, como el dedo. */
+  function drag(target: Element, steps: readonly (readonly [number, number])[], { x = 200, release = true } = {}) {
+    fireEvent.pointerDown(target, pointer(x, 100))
+    for (const [dx, dy] of steps) fireEvent.pointerMove(target, pointer(x + dx, 100 + dy))
+    const [dx, dy] = steps[steps.length - 1]!
+    if (release) fireEvent.pointerUp(target, pointer(x + dx, 100 + dy))
+  }
+
+  it('deslizar a la derecha pasado el 40 % del ancho lo marca hecho', () => {
+    const onResolve = vi.fn(async () => {})
+    renderCard({ onResolve })
+    drag(card(), [[20, 0], [130, 0]])
+    expect(onResolve).toHaveBeenCalledWith('done')
+  })
+
+  it('deslizar a la izquierda pasado el 40 % lo saltea', () => {
+    const onResolve = vi.fn(async () => {})
+    renderCard({ onResolve })
+    drag(card(), [[-20, 0], [-130, 0]])
+    expect(onResolve).toHaveBeenCalledWith('skipped')
+  })
+
+  it('soltando antes del 40 % no resuelve y la tarjeta vuelve a su lugar', () => {
+    const onResolve = vi.fn(async () => {})
+    renderCard({ onResolve })
+    drag(card(), [[20, 0], [110, 0]])
+    expect(onResolve).not.toHaveBeenCalled()
+    expect(card().style.transform).toBe('')
+    expect(screen.queryByText('Saltear', { selector: '.swipe__hint' })).toBeNull()
+  })
+
+  it('mientras se arrastra, la tarjeta sigue al dedo y muestra en texto el resultado', () => {
+    renderCard()
+    drag(card(), [[20, 0], [60, 0]], { release: false })
+    expect(card().style.transform).toBe('translateX(60px)')
+    const hint = screen.getByText('Hecho', { selector: '.swipe__hint' })
+    // Lectores de pantalla: el swipe no se ofrece; quedan el tilde y "Saltear".
+    expect(hint.getAttribute('aria-hidden')).toBe('true')
+    fireEvent.pointerMove(card(), pointer(140, 100))
+    expect(screen.getByText('Saltear', { selector: '.swipe__hint' })).toBeDefined()
+  })
+
+  it('si el movimiento arranca vertical es scroll: el swipe no se activa', () => {
+    const onResolve = vi.fn(async () => {})
+    renderCard({ onResolve })
+    drag(card(), [[5, 30], [200, 40]])
+    expect(onResolve).not.toHaveBeenCalled()
+    expect(card().style.transform).toBe('')
+  })
+
+  it('un gesto que empieza sobre un botón, un input o el stepper no es swipe', () => {
+    const onResolve = vi.fn(async () => {})
+    renderCard({ onResolve })
+    for (const start of [
+      screen.getByRole('button', { name: 'Registrar serie 1' }),
+      screen.getByRole('checkbox', { name: 'Hecho' }),
+      screen.getByRole('spinbutton', { name: /Peso/ }),
+      document.querySelector('.stepper')!,
+    ]) {
+      drag(start, [[20, 0], [200, 0]])
+    }
+    expect(onResolve).not.toHaveBeenCalled()
+  })
+
+  it('un gesto que empieza a menos de 24 px del borde de la pantalla no es swipe', () => {
+    const onResolve = vi.fn(async () => {})
+    renderCard({ onResolve })
+    drag(card(), [[20, 0], [200, 0]], { x: 10 })
+    drag(card(), [[-20, 0], [-200, 0]], { x: window.innerWidth - 10 })
+    expect(onResolve).not.toHaveBeenCalled()
+  })
+
+  it('hacia el estado que ya tiene no hace nada', () => {
+    const onResolve = vi.fn(async () => {})
+    renderCard({ status: 'done', onResolve })
+    drag(card(), [[20, 0], [200, 0]])
+    expect(onResolve).not.toHaveBeenCalled()
+    drag(card(), [[-20, 0], [-200, 0]])
+    expect(onResolve).toHaveBeenCalledWith('skipped')
+  })
+
+  it('con disabled no hay swipe', () => {
+    const onResolve = vi.fn(async () => {})
+    renderCard({ disabled: true, onResolve })
+    drag(card(), [[20, 0], [200, 0]])
+    expect(onResolve).not.toHaveBeenCalled()
+    expect(card().style.transform).toBe('')
+  })
+
+  it('si la tarjeta se bloquea mientras se arrastra (otra acción en curso), al soltar no resuelve', () => {
+    const onResolve = vi.fn(async () => {})
+    const { rerender } = renderCard({ onResolve })
+    drag(card(), [[20, 0], [200, 0]], { release: false })
+    rerender(
+      <MemoryRouter>
+        <ExerciseCard item={item} logs={[]} disabled onLog={async () => {}} onResolve={onResolve} />
+      </MemoryRouter>,
+    )
+    fireEvent.pointerUp(card(), pointer(400, 100))
+    expect(onResolve).not.toHaveBeenCalled()
+    expect(card().style.transform).toBe('')
+  })
+
+  it('si el navegador cancela el gesto o se pierde la captura, la tarjeta vuelve a su lugar sin resolver', () => {
+    const onResolve = vi.fn(async () => {})
+    renderCard({ onResolve })
+    drag(card(), [[20, 0], [200, 0]], { release: false })
+    fireEvent.pointerCancel(card(), pointer(400, 100))
+    expect(card().style.transform).toBe('')
+    drag(card(), [[20, 0], [200, 0]], { release: false })
+    fireEvent(card(), new PointerEvent('lostpointercapture', { bubbles: true, pointerId: 1 }))
+    expect(card().style.transform).toBe('')
+    fireEvent.pointerUp(card(), pointer(400, 100))
+    expect(onResolve).not.toHaveBeenCalled()
+  })
+
+  it('una nota también se resuelve con swipe', () => {
+    const onResolve = vi.fn(async () => {})
+    renderCard({ item: { ...item, kind: 'note', exerciseId: undefined, name: 'Elongar' }, onResolve })
+    drag(card(), [[20, 0], [200, 0]])
+    expect(onResolve).toHaveBeenCalledWith('done')
   })
 })

@@ -357,6 +357,43 @@ h3 {
 .card--resolved {
   border-color: var(--color-accent);
 }
+/* Swipe en la tarjeta de Hoy: la tarjeta sigue al dedo y deja ver el resultado, en color y en texto ("Hecho" en volt
+   a la derecha, "Saltear" en teal a la izquierda). pan-y deja el scroll vertical al navegador; al soltar, la tarjeta
+   vuelve a su lugar con una transición corta (sin transición con prefers-reduced-motion, por la regla global). */
+.swipe {
+  position: relative;
+  /* La tarjeta desplazada no agranda la página de costado; el foco de sus controles queda dentro del padding. */
+  overflow-x: clip;
+}
+.swipe > .card {
+  position: relative;
+  touch-action: pan-y;
+  transition: transform 150ms ease-out;
+}
+.swipe--done > .card,
+.swipe--skipped > .card {
+  transition: none;
+  user-select: none;
+}
+.swipe__hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding-inline: var(--space-4);
+  border-radius: var(--radius-lg);
+  font-weight: 700;
+}
+.swipe--done .swipe__hint {
+  justify-content: flex-start;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.swipe--skipped .swipe__hint {
+  justify-content: flex-end;
+  background: var(--color-secondary);
+  color: var(--color-on-secondary);
+}
 .card__header {
   display: flex;
   justify-content: space-between;
