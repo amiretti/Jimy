@@ -7,6 +7,7 @@ import { useServices } from '../hooks/services'
 import { BusyButton } from '../components/BusyButton'
 import { checkboxId, ExerciseCard } from '../components/ExerciseCard'
 import { UndoBar } from '../components/UndoBar'
+import { markSwipeHintSeen, shouldShowSwipeHint } from '../swipe-hint'
 import { ProgressBar } from '../components/ProgressBar'
 import { CardSkeleton, Loading, Skeleton } from '../components/Skeleton'
 
@@ -45,6 +46,12 @@ export function TodayPage() {
   const [undo, setUndo] = useState<Undo | null>(null)
   const clearUndo = useCallback(() => setUndo(null), [])
   // Al deshacer, el foco vuelve al tilde del ítem, cuando ya no está deshabilitado por la acción en curso.
+  // Amago de swipe: una sola vez, la primera vez que se ven tarjetas (no se gasta mientras carga o sin rutina).
+  const [peek, setPeek] = useState(shouldShowSwipeHint)
+  const peekItemId = peek && view ? view.day.items[0]?.id : undefined
+  useEffect(() => {
+    if (peekItemId) markSwipeHintSeen()
+  }, [peekItemId])
   const focusAfterUndo = useRef<string | null>(null)
   useEffect(() => {
     if (busy || !focusAfterUndo.current) return
@@ -233,6 +240,8 @@ export function TodayPage() {
                   onLog={onLog(item.exerciseId ?? '')}
                   onResolve={onResolve(item.id)}
                   onSwipe={onSwipe(item)}
+                  peek={item.id === peekItemId}
+                  onPeekEnd={() => setPeek(false)}
                 />
               </li>
             ))}

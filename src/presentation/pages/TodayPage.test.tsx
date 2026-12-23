@@ -201,3 +201,50 @@ describe('TodayPage: deshacer un swipe', () => {
     expect(screen.queryByRole('button', { name: 'Deshacer' })).toBeNull()
   })
 })
+
+describe('TodayPage: amago de swipe', () => {
+  beforeEach(() => localStorage.clear())
+  afterEach(() => {
+    localStorage.clear()
+    vi.unstubAllGlobals()
+  })
+
+  const twoItems: RoutineDay = {
+    ...dayA,
+    items: [dayA.items[0]!, { ...dayA.items[0]!, id: 'd1-i2', position: 2, name: 'Plancha' }],
+  }
+  const peeking = () => [...document.querySelectorAll('.swipe--peek')]
+
+  it('la primera vez, la primera tarjeta hace el amago una sola vez, sin resolver ni mover el foco', async () => {
+    const resolveItem = vi.fn(async () => {})
+    renderToday({ loadToday: async () => viewOf(twoItems), resolveItem })
+    const first = await screen.findByRole('article', { name: 'Movilidad de hombros' })
+    expect(peeking()).toEqual([first.parentElement])
+    expect(document.activeElement).toBe(document.body)
+
+    fireEvent.animationEnd(first)
+    expect(peeking()).toEqual([])
+    expect(resolveItem).not.toHaveBeenCalled()
+
+    cleanup()
+    renderToday({ loadToday: async () => viewOf(twoItems), resolveItem })
+    await screen.findByRole('article', { name: 'Movilidad de hombros' })
+    expect(peeking()).toEqual([])
+  })
+
+  it('con prefers-reduced-motion no hay amago', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce'), media: query }))
+    renderToday({ loadToday: async () => viewOf(twoItems) })
+    await screen.findByRole('article', { name: 'Movilidad de hombros' })
+    expect(peeking()).toEqual([])
+  })
+
+  it('sin tarjetas todavía (cargando o sin rutina) no se gasta el amago', async () => {
+    renderToday({ loadToday: async () => null })
+    await screen.findByText('Todavía no tenés rutina')
+    cleanup()
+    renderToday({ loadToday: async () => viewOf(twoItems) })
+    await screen.findByRole('article', { name: 'Movilidad de hombros' })
+    expect(peeking()).toHaveLength(1)
+  })
+})

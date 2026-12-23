@@ -242,6 +242,33 @@ describe('ExerciseCard: swipe', () => {
     expect(onResolve).toHaveBeenCalledWith('done')
   })
 
+  it('el amago muestra "Hecho" detrás de la tarjeta, sin anunciarlo, y avisa cuando termina', () => {
+    const onPeekEnd = vi.fn()
+    const onResolve = vi.fn(async () => {})
+    const { container } = renderCard({ peek: true, onPeekEnd, onResolve })
+    expect(container.querySelector('.swipe')?.classList.contains('swipe--peek')).toBe(true)
+    expect(screen.getByText('Hecho', { selector: '.swipe__hint' }).getAttribute('aria-hidden')).toBe('true')
+    fireEvent.animationEnd(card())
+    expect(onPeekEnd).toHaveBeenCalledTimes(1)
+    expect(onResolve).not.toHaveBeenCalled()
+  })
+
+  it('empezar a arrastrar durante el amago lo termina, para que la tarjeta siga al dedo', () => {
+    const onPeekEnd = vi.fn()
+    renderCard({ peek: true, onPeekEnd })
+    fireEvent.pointerDown(card(), pointer(200, 100))
+    expect(onPeekEnd).not.toHaveBeenCalled()
+    fireEvent.pointerMove(card(), pointer(220, 100))
+    expect(onPeekEnd).toHaveBeenCalledTimes(1)
+  })
+
+  it('si la animación del amago se cancela, el amago termina igual', () => {
+    const onPeekEnd = vi.fn()
+    renderCard({ peek: true, onPeekEnd })
+    fireEvent(card(), new Event('animationcancel'))
+    expect(onPeekEnd).toHaveBeenCalledTimes(1)
+  })
+
   it('una nota también se resuelve con swipe', () => {
     const onResolve = vi.fn(async () => {})
     renderCard({ item: { ...item, kind: 'note', exerciseId: undefined, name: 'Elongar' }, onResolve })

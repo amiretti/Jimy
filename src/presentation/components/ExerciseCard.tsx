@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { formatPrescription, type RoutineItem } from '@domain/routine/routine'
 import { prefillSet, STEP, type LastPerformance, type SetDraft, type SetKind, type SetLog } from '@domain/session/session'
@@ -20,6 +20,9 @@ interface ExerciseCardProps {
   readonly onResolve: (status: ItemStatus | null) => Promise<void>
   /** Resolver con swipe; sin esto va por `onResolve`. Va aparte para que la pantalla ofrezca deshacerlo. */
   readonly onSwipe?: (status: ItemStatus) => Promise<void>
+  /** Amago de swipe (descubrimiento): la tarjeta se corre un poco a la derecha y vuelve, mostrando "Hecho" detrás. */
+  readonly peek?: boolean
+  readonly onPeekEnd?: () => void
 }
 
 /** Vibración corta al resolver con swipe, donde el navegador la soporta (Android); en iOS el feedback es visual. */
@@ -30,7 +33,18 @@ type PendingAction = SetKind | 'done' | 'skip'
 /** Id del tilde de un ítem: la pantalla le devuelve el foco al deshacer un swipe. */
 export const checkboxId = (itemId: string) => `hecho-${itemId}`
 
-export function ExerciseCard({ item, last, logs, status, disabled, onLog, onResolve, onSwipe = onResolve }: ExerciseCardProps) {
+export function ExerciseCard({
+  item,
+  last,
+  logs,
+  status,
+  disabled,
+  onLog,
+  onResolve,
+  onSwipe = onResolve,
+  peek = false,
+  onPeekEnd,
+}: ExerciseCardProps) {
   const mine = logs.filter((l) => l.exerciseId === item.exerciseId)
   const workDone = mine.filter((l) => l.kind === 'work').length
   const warmupPending = item.warmup !== undefined && !mine.some((l) => l.kind === 'warmup')
@@ -62,6 +76,10 @@ export function ExerciseCard({ item, last, logs, status, disabled, onLog, onReso
   // siguen siendo la vía accesible; el gesto no se anuncia (el texto del resultado es aria-hidden).
   const swipe = useSwipe({
     enabled: !blocked,
+    // La animación del amago le gana al desplazamiento en línea: si empieza un swipe, el amago termina.
+    onStart: () => {
+      if (peek) onPeekEnd?.()
+    },
     onRelease: (dx, width) => {
       const next = swipeResolution(dx, width, status)
       if (!next) return
@@ -69,13 +87,32 @@ export function ExerciseCard({ item, last, logs, status, disabled, onLog, onReso
       void track(next === 'done' ? 'done' : 'skip', () => onSwipe(next))
     },
   })
-  const swipeHint = swipeTarget(swipe.offset)
+  // Fin del amago, también si la animación se cancela (si no, quedaría para siempre). Con listeners nativos: React traduce
+  // animationend a un nombre con prefijo donde no hay AnimationEvent. Solo cuenta la animación de la tarjeta: las de
+  // adentro (spinner, skeleton) también burbujean.
+  const cardRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const card = cardRef.current
+    if (!peek || !card) return
+    const end = (event: Event) => {
+      if (event.target === card) onPeekEnd?.()
+    }
+    card.addEventListener('animationend', end)
+    card.addEventListener('animationcancel', end)
+    return () => {
+      card.removeEventListener('animationend', end)
+      card.removeEventListener('animationcancel', end)
+    }
+  }, [peek, onPeekEnd])
+
+  // Mientras se arrastra manda el gesto; si no, el amago muestra hacia dónde se desliza para marcarlo hecho.
+  const swipeHint = swipeTarget(swipe.offset) ?? (peek ? 'done' : undefined)
 
   const isNote = item.kind === 'note'
   const loadType = item.load.type
 
   return (
-    <div className={swipeHint ? `swipe swipe--${swipeHint}` : 'swipe'}>
+    <div className={['swipe', swipeHint && `swipe--${swipeHint}`, peek && 'swipe--peek'].filter(Boolean).join(' ')}>
       {swipeHint && (
         <div className="swipe__hint" aria-hidden="true">
           {swipeHint === 'done' ? 'Hecho' : 'Saltear'}
@@ -85,6 +122,7 @@ export function ExerciseCard({ item, last, logs, status, disabled, onLog, onReso
         className={`card${status ? ' card--resolved' : ''}`}
         aria-labelledby={titleId}
         style={swipe.offset ? { transform: `translateX(${swipe.offset}px)` } : undefined}
+        ref={cardRef}
         {...swipe.handlers}
       >
         <header className="card__header">
