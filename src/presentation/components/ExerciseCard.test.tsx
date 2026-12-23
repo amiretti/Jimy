@@ -186,6 +186,62 @@ describe('ExerciseCard: swipe', () => {
     expect(onResolve).not.toHaveBeenCalled()
   })
 
+  it('si la tarjeta se bloquea, el próximo movimiento la devuelve a su lugar', () => {
+    const onResolve = vi.fn(async () => {})
+    const { rerender } = renderCard({ onResolve })
+    drag(card(), [[20, 0], [100, 0]], { release: false })
+    rerender(
+      <MemoryRouter>
+        <ExerciseCard item={item} logs={[]} disabled onLog={async () => {}} onResolve={onResolve} />
+      </MemoryRouter>,
+    )
+    fireEvent.pointerMove(card(), pointer(400, 100))
+    expect(card().style.transform).toBe('')
+    fireEvent.pointerUp(card(), pointer(400, 100))
+    expect(onResolve).not.toHaveBeenCalled()
+  })
+
+  it('perder la captura de otro puntero no corta el gesto', () => {
+    const onResolve = vi.fn(async () => {})
+    renderCard({ onResolve })
+    drag(card(), [[20, 0], [200, 0]], { release: false })
+    fireEvent(card(), new PointerEvent('lostpointercapture', { bubbles: true, pointerId: 2 }))
+    expect(card().style.transform).toBe('translateX(200px)')
+    fireEvent.pointerUp(card(), pointer(400, 100))
+    expect(onResolve).toHaveBeenCalledWith('done')
+  })
+
+  it('con onSwipe, el swipe resuelve por ahí (para poder deshacerlo) y el tilde sigue por onResolve', () => {
+    const onResolve = vi.fn(async () => {})
+    const onSwipe = vi.fn(async () => {})
+    renderCard({ onResolve, onSwipe })
+    drag(card(), [[-20, 0], [-200, 0]])
+    expect(onSwipe).toHaveBeenCalledWith('skipped')
+    expect(onResolve).not.toHaveBeenCalled()
+  })
+
+  it('al resolver con swipe vibra corto donde el navegador lo soporta', () => {
+    const vibrate = vi.fn(() => true)
+    Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true })
+    try {
+      renderCard()
+      drag(card(), [[20, 0], [100, 0]])
+      expect(vibrate).not.toHaveBeenCalled()
+      drag(card(), [[20, 0], [200, 0]])
+      expect(vibrate).toHaveBeenCalledTimes(1)
+    } finally {
+      delete (navigator as { vibrate?: unknown }).vibrate
+    }
+  })
+
+  it('sin vibración en el navegador (iOS), el swipe resuelve igual', () => {
+    const onResolve = vi.fn(async () => {})
+    renderCard({ onResolve })
+    expect('vibrate' in navigator).toBe(false)
+    drag(card(), [[20, 0], [200, 0]])
+    expect(onResolve).toHaveBeenCalledWith('done')
+  })
+
   it('una nota también se resuelve con swipe', () => {
     const onResolve = vi.fn(async () => {})
     renderCard({ item: { ...item, kind: 'note', exerciseId: undefined, name: 'Elongar' }, onResolve })

@@ -5,6 +5,7 @@ import axe from 'axe-core'
 import { LoginPage } from './pages/LoginPage'
 import { ProgressBar } from './components/ProgressBar'
 import { ExerciseCard } from './components/ExerciseCard'
+import { UndoBar } from './components/UndoBar'
 import { BusyButton } from './components/BusyButton'
 import { AppHeader } from './components/AppHeader'
 import { AccountPage } from './pages/AccountPage'
@@ -56,6 +57,30 @@ describe('accesibilidad (axe-core)', () => {
       <MemoryRouter>
         <ExerciseCard item={item} logs={[]} disabled={false} onLog={async () => {}} onResolve={async () => {}} />
       </MemoryRouter>,
+    )
+    expect(await violations(container)).toEqual([])
+  })
+
+  it('tarjeta de ejercicio en medio de un swipe', async () => {
+    const { container } = render(
+      <MemoryRouter>
+        <ExerciseCard item={item} logs={[]} disabled={false} onLog={async () => {}} onResolve={async () => {}} />
+      </MemoryRouter>,
+    )
+    const card = screen.getByRole('article')
+    const at = (clientX: number) => ({ pointerId: 1, isPrimary: true, button: 0, clientX, clientY: 100 })
+    fireEvent.pointerDown(card, at(200))
+    fireEvent.pointerMove(card, at(220))
+    fireEvent.pointerMove(card, at(260))
+    expect(container.querySelector('.swipe__hint')).not.toBeNull()
+    expect(await violations(container)).toEqual([])
+  })
+
+  it('barra de "Deshacer"', async () => {
+    const { container } = render(
+      <div aria-live="polite">
+        <UndoBar message="«Remo» hecho." pending={false} disabled={false} onUndo={() => {}} onExpire={() => {}} />
+      </div>,
     )
     expect(await violations(container)).toEqual([])
   })

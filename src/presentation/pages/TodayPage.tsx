@@ -1,15 +1,26 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { RoutineItem } from '@domain/routine/routine'
 import type { TodayView } from '@application/use-cases/session-use-cases'
 import type { SetDraft, SetKind } from '@domain/session/session'
 import type { ItemStatus } from '@domain/session/progress'
 import { useServices } from '../hooks/services'
 import { BusyButton } from '../components/BusyButton'
-import { ExerciseCard } from '../components/ExerciseCard'
+import { checkboxId, ExerciseCard } from '../components/ExerciseCard'
+import { UndoBar } from '../components/UndoBar'
 import { ProgressBar } from '../components/ProgressBar'
 import { CardSkeleton, Loading, Skeleton } from '../components/Skeleton'
 
 /** Acción en curso; mientras hay una, el resto de la pantalla no admite otra. */
-type PendingAction = 'retry' | 'seed' | 'item' | 'finish'
+type PendingAction = 'retry' | 'seed' | 'item' | 'undo' | 'finish'
+
+/** Un swipe que todavía se puede deshacer: a qué resolución manual vuelve (`undefined` = ninguna, tilde automático). */
+interface Undo {
+  readonly id: number
+  readonly sessionId: string
+  readonly item: RoutineItem
+  readonly status: ItemStatus
+  readonly previous: ItemStatus | null | undefined
+}
 
 /** Forma del avance y de las tarjetas de un día. */
 function DaySkeleton() {
@@ -31,6 +42,15 @@ export function TodayPage() {
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState<PendingAction | null>(null)
   const busy = pending !== null
+  const [undo, setUndo] = useState<Undo | null>(null)
+  const clearUndo = useCallback(() => setUndo(null), [])
+  // Al deshacer, el foco vuelve al tilde del ítem, cuando ya no está deshabilitado por la acción en curso.
+  const focusAfterUndo = useRef<string | null>(null)
+  useEffect(() => {
+    if (busy || !focusAfterUndo.current) return
+    document.getElementById(checkboxId(focusAfterUndo.current))?.focus()
+    focusAfterUndo.current = null
+  }, [busy])
 
   const reload = useCallback(
     async (id?: string) => {
@@ -139,6 +159,26 @@ export function TodayPage() {
       await uc.resolveItem(s.id, itemId, status)
     })
 
+  // El swipe se puede deshacer: se guarda la resolución manual que tenía el ítem antes (no la efectiva, que puede venir
+  // del tilde automático), para volver exactamente a ella.
+  const onSwipe = (item: RoutineItem) => (status: ItemStatus) =>
+    run('item', async () => {
+      const previous = view.manual.has(item.id) ? view.manual.get(item.id) : undefined
+      const s = await ensureSession()
+      await uc.resolveItem(s.id, item.id, status)
+      setUndo((current) => ({ id: (current?.id ?? 0) + 1, sessionId: s.id, item, status, previous }))
+    })
+
+  function undoSwipe() {
+    const u = undo
+    if (!u) return
+    void run('undo', async () => {
+      await uc.restoreItemResolution(u.sessionId, u.item.id, u.previous)
+      setUndo(null)
+      focusAfterUndo.current = u.item.id
+    })
+  }
+
   return (
     <main className="page">
       <header className="page__header">
@@ -153,7 +193,11 @@ export function TodayPage() {
                   className={`tab${d.id === selectedId ? ' tab--active' : ''}`}
                   aria-pressed={d.id === selectedId}
                   disabled={busy || (session !== null && d.id !== day.id)}
-                  onClick={() => setDayId(d.id)}
+                  onClick={() => {
+                    // Lo que se podía deshacer era del otro día.
+                    setUndo(null)
+                    setDayId(d.id)
+                  }}
                 >
                   Día {d.label}
                 </button>
@@ -186,6 +230,7 @@ export function TodayPage() {
                   disabled={busy}
                   onLog={onLog(item.exerciseId ?? '')}
                   onResolve={onResolve(item.id)}
+                  onSwipe={onSwipe(item)}
                 />
               </li>
             ))}
@@ -204,6 +249,20 @@ export function TodayPage() {
           )}
         </>
       )}
+
+      {/* La región existe siempre, para que la barra se anuncie al aparecer. */}
+      <div className="undo" aria-live="polite">
+        {undo && (
+          <UndoBar
+            key={undo.id}
+            message={`«${undo.item.name}» ${undo.status === 'done' ? 'hecho' : 'salteado'}.`}
+            pending={pending === 'undo'}
+            disabled={busy}
+            onUndo={undoSwipe}
+            onExpire={clearUndo}
+          />
+        )}
+      </div>
     </main>
   )
 }

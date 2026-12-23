@@ -29,6 +29,11 @@ export function useSwipe({ enabled, onRelease }: { readonly enabled: boolean; re
     setOffset(0)
   }
 
+  /** Abandona el gesto del puntero que se cancela o pierde la captura (otro puntero no lo corta). */
+  function release(event: PointerEvent<HTMLElement>) {
+    if (drag.current?.pointerId === event.pointerId) reset()
+  }
+
   function onPointerDown(event: PointerEvent<HTMLElement>) {
     if (!enabled || !event.isPrimary || event.button !== 0) return
     if (event.target instanceof Element && event.target.closest(EXCLUDED)) return
@@ -71,6 +76,6 @@ export function useSwipe({ enabled, onRelease }: { readonly enabled: boolean; re
   return {
     offset,
     // Si el navegador cancela el gesto o la captura se pierde sin un pointerup, la tarjeta vuelve sin resolver.
-    handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: reset, onLostPointerCapture: reset },
+    handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: release, onLostPointerCapture: release },
   }
 }
