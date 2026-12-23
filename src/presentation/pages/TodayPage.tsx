@@ -249,7 +249,7 @@ export function TodayPage() {
 
           {session && (
             <BusyButton
-              className="btn btn--primary btn--block"
+              className="btn btn--secondary btn--block"
               pending={pending === 'finish'}
               pendingLabel="Terminando…"
               disabled={busy}
