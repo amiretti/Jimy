@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import type { TodayView } from '@application/use-cases/session-use-cases'
 import type { RoutineDay } from '@domain/routine/routine'
@@ -37,6 +37,7 @@ const viewOf = (d: RoutineDay): TodayView => ({
   lastPerformances: new Map(),
   logs: [],
   statuses: new Map(),
+  manual: new Map(),
   progress: { resolved: 0, total: 1, percent: 0 },
 })
 
@@ -72,5 +73,131 @@ describe('TodayPage', () => {
     expect(button.getAttribute('aria-disabled')).toBe('true')
     fireEvent.click(button)
     expect(seed).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('TodayPage: deshacer un swipe', () => {
+  const ITEM = 'd1-i1'
+  const NAME = 'Movilidad de hombros'
+
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 300 } as DOMRect)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  const withSession = (manual: TodayView['manual'] = new Map()): TodayView => ({
+    ...viewOf(dayA),
+    session: { id: 's1', routineDayId: 'd1', startedAt: '2026-12-23T10:00:00Z' },
+    manual,
+  })
+
+  function renderWithUndo(view: TodayView = withSession()) {
+    const resolveItem = vi.fn(async () => {})
+    const restoreItemResolution = vi.fn(async () => {})
+    const startSession = vi.fn(async () => ({ id: 's9', routineDayId: 'd1', startedAt: '2026-12-23T10:00:00Z' }))
+    renderToday({ loadToday: async () => view, resolveItem, restoreItemResolution, startSession })
+    return { resolveItem, restoreItemResolution, startSession }
+  }
+
+  const pointer = (clientX: number) => ({ pointerId: 1, isPrimary: true, button: 0, clientX, clientY: 100 })
+
+  async function swipe(dx: number) {
+    const card = await screen.findByRole('article', { name: NAME })
+    fireEvent.pointerDown(card, pointer(200))
+    fireEvent.pointerMove(card, pointer(200 + Math.sign(dx) * 20))
+    fireEvent.pointerMove(card, pointer(200 + dx))
+    fireEvent.pointerUp(card, pointer(200 + dx))
+  }
+
+  const undoRegion = () => document.querySelector('.undo')!
+
+  it('después de un swipe aparece "Deshacer" con lo que pasó, en una región que se anuncia', async () => {
+    const { resolveItem } = renderWithUndo()
+    await swipe(200)
+    expect(resolveItem).toHaveBeenCalledWith('s1', ITEM, 'done')
+    const button = await screen.findByRole('button', { name: 'Deshacer' })
+    expect(undoRegion().getAttribute('aria-live')).toBe('polite')
+    expect(undoRegion().contains(button)).toBe(true)
+    expect(undoRegion().textContent).toContain(`«${NAME}» hecho.`)
+  })
+
+  it('a la izquierda dice que lo salteó', async () => {
+    renderWithUndo()
+    await swipe(-200)
+    await screen.findByRole('button', { name: 'Deshacer' })
+    expect(undoRegion().textContent).toContain(`«${NAME}» salteado.`)
+  })
+
+  it('"Deshacer" lo vuelve a la resolución manual que tenía y el foco va a su tilde', async () => {
+    const { restoreItemResolution } = renderWithUndo(withSession(new Map([[ITEM, 'skipped']])))
+    await swipe(200)
+    fireEvent.click(await screen.findByRole('button', { name: 'Deshacer' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Deshacer' })).toBeNull())
+    expect(restoreItemResolution).toHaveBeenCalledWith('s1', ITEM, 'skipped')
+    const card = screen.getByRole('article', { name: NAME })
+    await waitFor(() => expect(document.activeElement).toBe(within(card).getByRole('checkbox', { name: 'Hecho' })))
+  })
+
+  it('sin resolución manual previa, deshacer la quita (vuelve el tilde automático), también en una sesión recién empezada', async () => {
+    const { restoreItemResolution, startSession } = renderWithUndo(viewOf(dayA))
+    await swipe(200)
+    fireEvent.click(await screen.findByRole('button', { name: 'Deshacer' }))
+    await waitFor(() => expect(restoreItemResolution).toHaveBeenCalledWith('s9', ITEM, undefined))
+    expect(startSession).toHaveBeenCalledTimes(1)
+  })
+
+  it('a los 5 s la barra se va', async () => {
+    renderWithUndo()
+    await swipe(200)
+    await screen.findByRole('button', { name: 'Deshacer' })
+    // El reloj falso también avanza con el tiempo real (shouldAdvanceTime): se deja margen para una máquina lenta.
+    act(() => vi.advanceTimersByTime(3000))
+    expect(screen.queryByRole('button', { name: 'Deshacer' })).not.toBeNull()
+    act(() => vi.advanceTimersByTime(2100))
+    expect(screen.queryByRole('button', { name: 'Deshacer' })).toBeNull()
+  })
+
+  it('mientras el foco está en la barra no se va', async () => {
+    renderWithUndo()
+    await swipe(200)
+    const button = await screen.findByRole('button', { name: 'Deshacer' })
+    act(() => button.focus())
+    act(() => vi.advanceTimersByTime(10_000))
+    expect(screen.queryByRole('button', { name: 'Deshacer' })).not.toBeNull()
+  })
+
+  it('tildar o saltear con los botones después de un swipe cierra "Deshacer": no pisa lo más nuevo', async () => {
+    const { restoreItemResolution } = renderWithUndo()
+    await swipe(200)
+    await screen.findByRole('button', { name: 'Deshacer' })
+    const card = screen.getByRole('article', { name: NAME })
+    fireEvent.click(await within(card).findByRole('button', { name: 'Saltear' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Deshacer' })).toBeNull())
+    expect(restoreItemResolution).not.toHaveBeenCalled()
+  })
+
+  it('terminar la sesión cierra "Deshacer"', async () => {
+    const finishSession = vi.fn(async () => {})
+    const restoreItemResolution = vi.fn(async () => {})
+    renderToday({ loadToday: async () => withSession(), resolveItem: async () => {}, restoreItemResolution, finishSession })
+    await swipe(200)
+    await screen.findByRole('button', { name: 'Deshacer' })
+    fireEvent.click(screen.getByRole('button', { name: 'Terminar sesión' }))
+    await waitFor(() => expect(finishSession).toHaveBeenCalledWith('s1'))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Deshacer' })).toBeNull())
+  })
+
+  it('tildar o saltear con los botones no muestra "Deshacer": se revierten con el mismo botón', async () => {
+    const { resolveItem } = renderWithUndo()
+    const card = await screen.findByRole('article', { name: NAME })
+    fireEvent.click(within(card).getByRole('checkbox', { name: 'Hecho' }))
+    await waitFor(() => expect(resolveItem).toHaveBeenCalledTimes(1))
+    fireEvent.click(await within(card).findByRole('button', { name: 'Saltear' }))
+    await waitFor(() => expect(resolveItem).toHaveBeenCalledTimes(2))
+    expect(screen.queryByRole('button', { name: 'Deshacer' })).toBeNull()
   })
 })

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { createSupabaseAuth, createSupabaseCatalog, createSupabaseRoutines } from './repositories'
+import { createSupabaseAuth, createSupabaseCatalog, createSupabaseRoutines, createSupabaseSessions } from './repositories'
 import type { ExerciseRow, RoutineRow } from './mappers'
 
 afterEach(() => {
@@ -581,6 +581,24 @@ describe('createSupabaseCatalog', () => {
   })
 })
 
+describe('createSupabaseSessions', () => {
+  it('quitar la resolución manual de un ítem borra su fila: vuelve a mandar el tilde automático', async () => {
+    const { db, calls } = fakeQuery({ data: null, error: null })
+    await createSupabaseSessions(db).clearItemStatus('s1', 'i1')
+    expect(calls).toEqual([
+      ['from', 'session_items'],
+      ['delete'],
+      ['eq', 'session_id', 's1'],
+      ['eq', 'routine_item_id', 'i1'],
+    ])
+  })
+
+  it('si la base falla al quitar la resolución, el error sube', async () => {
+    const { db } = fakeQuery({ data: null, error: { code: '42501', message: 'permission denied for table session_items' } })
+    await expect(createSupabaseSessions(db).clearItemStatus('s1', 'i1')).rejects.toThrow('permission denied')
+  })
+})
+
 describe('createSupabaseAuth', () => {
   const withUser = (user: unknown) =>
     ({ auth: { getUser: async () => ({ data: { user }, error: null }) } }) as unknown as SupabaseClient
@@ -621,7 +639,7 @@ function fakeQuery(result: { data: unknown; error: { code: string; message: stri
   const builder: Record<string, unknown> = {
     then: (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve),
   }
-  for (const method of ['select', 'update', 'eq', 'is', 'not', 'order', 'returns', 'maybeSingle', 'single']) {
+  for (const method of ['select', 'update', 'delete', 'eq', 'is', 'not', 'order', 'returns', 'maybeSingle', 'single']) {
     builder[method] = (...args: unknown[]) => {
       calls.push([method, ...args])
       return builder

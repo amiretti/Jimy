@@ -206,6 +206,9 @@ export function createSupabaseSessions(db: SupabaseClient): SessionRepository {
       )
       return rows.map((r) => ({ routineItemId: r.routine_item_id, status: r.status }))
     },
+    async clearItemStatus(sessionId, routineItemId) {
+      unwrap(await db.from('session_items').delete().eq('session_id', sessionId).eq('routine_item_id', routineItemId))
+    },
   }
 }
 

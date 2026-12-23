@@ -18,11 +18,19 @@ interface ExerciseCardProps {
   readonly disabled: boolean
   readonly onLog: (draft: SetDraft, kind: SetKind, setNumber: number) => Promise<void>
   readonly onResolve: (status: ItemStatus | null) => Promise<void>
+  /** Resolver con swipe; sin esto va por `onResolve`. Va aparte para que la pantalla ofrezca deshacerlo. */
+  readonly onSwipe?: (status: ItemStatus) => Promise<void>
 }
+
+/** Vibración corta al resolver con swipe, donde el navegador la soporta (Android); en iOS el feedback es visual. */
+const SWIPE_VIBRATION_MS = 15
 
 type PendingAction = SetKind | 'done' | 'skip'
 
-export function ExerciseCard({ item, last, logs, status, disabled, onLog, onResolve }: ExerciseCardProps) {
+/** Id del tilde de un ítem: la pantalla le devuelve el foco al deshacer un swipe. */
+export const checkboxId = (itemId: string) => `hecho-${itemId}`
+
+export function ExerciseCard({ item, last, logs, status, disabled, onLog, onResolve, onSwipe = onResolve }: ExerciseCardProps) {
   const mine = logs.filter((l) => l.exerciseId === item.exerciseId)
   const workDone = mine.filter((l) => l.kind === 'work').length
   const warmupPending = item.warmup !== undefined && !mine.some((l) => l.kind === 'warmup')
@@ -56,7 +64,9 @@ export function ExerciseCard({ item, last, logs, status, disabled, onLog, onReso
     enabled: !blocked,
     onRelease: (dx, width) => {
       const next = swipeResolution(dx, width, status)
-      if (next) void track(next === 'done' ? 'done' : 'skip', () => onResolve(next))
+      if (!next) return
+      navigator.vibrate?.(SWIPE_VIBRATION_MS)
+      void track(next === 'done' ? 'done' : 'skip', () => onSwipe(next))
     },
   })
   const swipeHint = swipeTarget(swipe.offset)
@@ -87,6 +97,7 @@ export function ExerciseCard({ item, last, logs, status, disabled, onLog, onReso
           </div>
           <label className="check">
             <input
+              id={checkboxId(item.id)}
               type="checkbox"
               checked={status === 'done'}
               disabled={disabled && pending !== 'done'}
