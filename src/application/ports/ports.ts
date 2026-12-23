@@ -67,6 +67,8 @@ export interface SessionRepository {
   /** `null` = destildado explícito (pisa el tilde automático). */
   setItemStatus(sessionId: string, routineItemId: string, status: ItemStatus | null): Promise<void>
   itemStatuses(sessionId: string): Promise<(Omit<ItemResolution, 'status'> & { status: ItemStatus | null })[]>
+  /** Quita la resolución manual del ítem: vuelve a mandar el tilde automático. */
+  clearItemStatus(sessionId: string, routineItemId: string): Promise<void>
 }
 
 export interface PerformanceRepository {

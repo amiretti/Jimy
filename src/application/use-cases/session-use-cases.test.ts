@@ -58,6 +58,7 @@ function fakes() {
     setLogs: async () => logs,
     setItemStatus: async (_s, itemId, status) => void manual.set(itemId, status),
     itemStatuses: async () => [...manual].map(([routineItemId, status]) => ({ routineItemId, status })),
+    clearItemStatus: async (_s, itemId) => void manual.delete(itemId),
   }
   const performance: PerformanceRepository = {
     lastPerformances: async () => [],
@@ -87,5 +88,40 @@ describe('casos de uso de sesión', () => {
     view = await uc.loadToday()
     expect(view?.progress.percent).toBe(100)
     expect(view?.message).toBe('¡Rutina completa! Presente dado.')
+  })
+
+  it('la vista trae las resoluciones manuales, para poder volver a ellas', async () => {
+    const uc = fakes()
+    const session = await uc.startSession('dA')
+    await uc.resolveItem(session.id, 'i1', 'skipped')
+    await uc.resolveItem(session.id, 'i2', null)
+    const view = await uc.loadToday()
+    expect(view?.manual).toEqual(new Map([['i1', 'skipped'], ['i2', null]]))
+  })
+
+  it('volver a "sin resolución manual" devuelve el ítem al tilde automático', async () => {
+    const uc = fakes()
+    const session = await uc.startSession('dA')
+    for (let n = 1; n <= 4; n++) {
+      await uc.logSet({ sessionId: session.id, exerciseId: 'quads', setNumber: n, kind: 'work', reps: 10, load: 40 })
+    }
+    await uc.resolveItem(session.id, 'i1', 'skipped')
+    expect((await uc.loadToday())?.statuses.get('i1')).toBe('skipped')
+
+    await uc.restoreItemResolution(session.id, 'i1', undefined)
+    const view = await uc.loadToday()
+    expect(view?.manual.has('i1')).toBe(false)
+    expect(view?.statuses.get('i1')).toBe('done')
+  })
+
+  it('volver a una resolución manual la guarda de nuevo, incluido el destildado explícito', async () => {
+    const uc = fakes()
+    const session = await uc.startSession('dA')
+    await uc.restoreItemResolution(session.id, 'i2', 'skipped')
+    expect((await uc.loadToday())?.manual.get('i2')).toBe('skipped')
+    await uc.restoreItemResolution(session.id, 'i2', null)
+    const view = await uc.loadToday()
+    expect(view?.manual.has('i2')).toBe(true)
+    expect(view?.manual.get('i2')).toBeNull()
   })
 })

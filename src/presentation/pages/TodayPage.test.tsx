@@ -37,6 +37,7 @@ const viewOf = (d: RoutineDay): TodayView => ({
   lastPerformances: new Map(),
   logs: [],
   statuses: new Map(),
+  manual: new Map(),
   progress: { resolved: 0, total: 1, percent: 0 },
 })
 

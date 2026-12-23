@@ -16,6 +16,11 @@ export interface TodayView {
   readonly lastPerformances: ReadonlyMap<string, LastPerformance>
   readonly logs: readonly SetLog[]
   readonly statuses: ReadonlyMap<string, ItemStatus>
+  /**
+   * Lo resuelto a mano, por ítem (`null` = destildado explícito); un ítem sin entrada sigue el tilde automático. Sirve
+   * para deshacer: volver exactamente a como estaba.
+   */
+  readonly manual: ReadonlyMap<string, ItemStatus | null>
   readonly progress: SessionProgress
   readonly message?: string
 }
@@ -46,7 +51,8 @@ export function createSessionUseCases({ routines, sessions, performance }: Sessi
       session ? sessions.itemStatuses(session.id) : Promise.resolve([]),
     ])
 
-    const statuses = resolveStatuses(day.items, logs, new Map(manual.map((m) => [m.routineItemId, m.status])))
+    const manualById = new Map(manual.map((m) => [m.routineItemId, m.status]))
+    const statuses = resolveStatuses(day.items, logs, manualById)
     const progress = computeProgress(day.items, statuses)
     return {
       routine,
@@ -55,6 +61,7 @@ export function createSessionUseCases({ routines, sessions, performance }: Sessi
       lastPerformances: new Map(last.map((p) => [p.exerciseId, p])),
       logs,
       statuses,
+      manual: manualById,
       progress,
       message: jimyMessage(progress),
     }
@@ -70,6 +77,14 @@ export function createSessionUseCases({ routines, sessions, performance }: Sessi
     /** Tildar, destildar (`null`) o saltear un ítem. */
     resolveItem: (sessionId: string, itemId: string, status: ItemStatus | null) =>
       sessions.setItemStatus(sessionId, itemId, status),
+    /**
+     * Vuelve un ítem a la resolución manual que tenía (la de `TodayView.manual`), para deshacer: `undefined` = no tenía,
+     * así que vuelve a mandar el tilde automático (guardar `null` lo dejaría destildado a mano).
+     */
+    restoreItemResolution: (sessionId: string, itemId: string, previous: ItemStatus | null | undefined) =>
+      previous === undefined
+        ? sessions.clearItemStatus(sessionId, itemId)
+        : sessions.setItemStatus(sessionId, itemId, previous),
   }
 }
 
