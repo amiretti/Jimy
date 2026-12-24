@@ -22,6 +22,7 @@ h2,
 h3 {
   font-family: var(--font-display);
   line-height: 1.2;
+  overflow-wrap: anywhere; /* un nombre largo sin espacios corta línea en vez de salirse */
 }
 /* Escala de la marca: título 28 y encabezado 20 (no los tamaños del navegador) */
 h1 {
@@ -70,9 +71,11 @@ h2 {
 }
 
 .page {
-  max-width: 40rem;
+  max-width: var(--content-max);
   margin: 0 auto;
-  padding: var(--space-4) var(--space-4) 6rem;
+  /* Abajo deja lugar para la barra; a los costados respeta el borde seguro en horizontal */
+  padding: var(--space-4) max(var(--space-4), env(safe-area-inset-right))
+    calc(var(--nav-height) + env(safe-area-inset-bottom) + var(--space-8)) max(var(--space-4), env(safe-area-inset-left));
 }
 /* Título de la página con su acción al costado: el espacio alrededor es el mismo que el de un h1 suelto */
 .page__header {
@@ -271,9 +274,10 @@ h2 {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  max-width: 40rem;
+  max-width: var(--content-max);
   margin: 0 auto;
-  padding: var(--space-4) var(--space-4) 0;
+  padding: max(var(--space-4), env(safe-area-inset-top)) max(var(--space-4), env(safe-area-inset-right)) 0
+    max(var(--space-4), env(safe-area-inset-left));
 }
 .app-header + #contenido .page {
   padding-top: var(--space-2);
@@ -459,7 +463,7 @@ h2 {
    llegar al fondo queda debajo de "Terminar sesión" y nunca lo tapa. */
 .undo {
   position: sticky;
-  bottom: calc(4rem + env(safe-area-inset-bottom) + var(--space-2));
+  bottom: calc(var(--nav-height) + env(safe-area-inset-bottom) + var(--space-2));
   z-index: 5;
 }
 .undo__bar {
@@ -484,6 +488,13 @@ h2 {
   display: flex;
   justify-content: space-between;
   gap: var(--space-3);
+}
+/* Un nombre largo corta línea dentro de su lugar: no empuja "Hecho" ni la etiqueta fuera de la tarjeta */
+.card__header > :first-child {
+  min-width: 0;
+}
+.card__header > :not(:first-child) {
+  flex-shrink: 0;
 }
 .card__title {
   margin: 0;
@@ -566,7 +577,7 @@ h2 {
   gap: var(--space-2);
 }
 .stepper__input {
-  width: 5rem;
+  width: 6.5rem; /* entra "102,5" a 28 px */
   min-height: var(--touch-target);
   text-align: center;
   font: inherit;
@@ -577,6 +588,17 @@ h2 {
   color: var(--color-text);
   border: 1px solid var(--color-border-control);
   border-radius: var(--radius);
+  appearance: textfield; /* sin las flechitas del navegador: el − y el + ya están al lado */
+}
+.stepper__input::-webkit-inner-spin-button,
+.stepper__input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+/* La unidad acompaña al número, más chica y apagada */
+.stepper__unit {
+  color: var(--color-muted);
+  font-weight: 600;
 }
 
 /* Formularios */
@@ -686,6 +708,7 @@ h2 {
   min-height: var(--touch-min);
   padding: var(--space-2);
   font: inherit;
+  background: var(--color-surface);
   color: var(--color-text);
   border: 1px solid var(--color-border-control);
   border-radius: var(--radius);
@@ -1145,6 +1168,8 @@ ul.day-tabs {
 }
 .exercise-item__name {
   margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-family: var(--font-display);
   font-weight: 700;
   align-self: center;
@@ -1165,6 +1190,7 @@ ul.day-tabs {
   font-variant-numeric: tabular-nums;
 }
 .day__item-name {
+  overflow-wrap: anywhere;
   font-family: var(--font-display);
   font-weight: 700;
 }
@@ -1189,8 +1215,10 @@ ul.day-tabs {
   display: flex;
   justify-content: space-around;
   align-items: center;
-  min-height: 4rem;
-  padding-bottom: env(safe-area-inset-bottom);
+  min-height: var(--nav-height);
+  /* El fondo va de borde a borde; las pestañas, alineadas con la columna del contenido y fuera del borde seguro */
+  padding: 0 max(env(safe-area-inset-right), (100% - var(--content-max)) / 2) env(safe-area-inset-bottom)
+    max(env(safe-area-inset-left), (100% - var(--content-max)) / 2);
   background: var(--color-secondary);
 }
 /* Cuatro pestañas de igual ancho: a 320 px son de 80 px (la más larga, "Ejercicios", mide unos 76 px) y 48 px de alto. */

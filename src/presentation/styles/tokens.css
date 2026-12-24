@@ -30,7 +30,6 @@
 
   /* Estados */
   --color-accent: var(--brand-volt);
-  --color-accent-text: var(--brand-tinta);
   --color-track: #2a2e47;
   --color-focus: var(--brand-volt);
   --color-danger: #f87171; /* 6,8:1 sobre bg */
@@ -61,6 +60,10 @@
   /* Tamaños táctiles */
   --touch-target: 3rem; /* 48 px: acciones de registro */
   --touch-min: 2.75rem; /* 44 px: resto de controles */
+
+  /* Diseño */
+  --content-max: 40rem; /* ancho de la columna de contenido */
+  --nav-height: 4rem; /* barra de abajo, sin el borde seguro */
 
   /* Respuesta al tocar: capa del color del texto del control sobre su fondo
      (oscurece el volt, aclara el teal y la superficie) */
