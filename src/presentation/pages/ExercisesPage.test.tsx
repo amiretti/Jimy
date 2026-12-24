@@ -135,6 +135,14 @@ describe('ExercisesPage', () => {
     expect(screen.queryByRole('button', { name: 'Nuevo ejercicio' })).toBeNull()
   })
 
+  it('si falla la carga, "Reintentar" vuelve a pedir tus ejercicios', async () => {
+    const list = vi.fn().mockRejectedValueOnce(new Error('sin red')).mockResolvedValue(mine)
+    renderPage({ listMyExercises: list })
+    fireEvent.click(await screen.findByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByRole('heading', { name: mine[0]!.name })).toBeDefined()
+    expect(list).toHaveBeenCalledTimes(2)
+  })
+
   it('si falla la carga lo avisa', async () => {
     renderPage({ listMyExercises: () => Promise.reject(new Error('sin red')) })
     expect((await screen.findByRole('alert')).textContent).toBe('No se pudieron cargar tus ejercicios.')

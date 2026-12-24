@@ -69,6 +69,14 @@ describe('DeletedRoutinesPage', () => {
     expect(screen.queryByRole('list')).toBeNull()
   })
 
+  it('si falla la carga, "Reintentar" vuelve a pedir las eliminadas', async () => {
+    const list = vi.fn().mockRejectedValueOnce(new Error('sin conexión')).mockResolvedValue(deleted)
+    renderPage({ listDeletedRoutines: list })
+    fireEvent.click(await screen.findByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByText(deleted[0]!.name)).toBeDefined()
+    expect(list).toHaveBeenCalledTimes(2)
+  })
+
   it('si falla la carga lo avisa', async () => {
     renderPage({ listDeletedRoutines: () => Promise.reject(new Error('sin conexión')) })
     expect((await screen.findByRole('alert')).textContent).toBe('No se pudieron cargar las rutinas eliminadas.')

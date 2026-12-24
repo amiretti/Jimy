@@ -23,6 +23,15 @@ h3 {
   font-family: var(--font-display);
   line-height: 1.2;
 }
+/* Escala de la marca: título 28 y encabezado 20 (no los tamaños del navegador) */
+h1 {
+  margin: var(--space-4) 0 var(--space-3);
+  font-size: var(--font-size-xl);
+}
+h2 {
+  margin: var(--space-6) 0 var(--space-2);
+  font-size: var(--font-size-lg);
+}
 
 :focus-visible {
   outline: 3px solid var(--color-focus);
@@ -65,13 +74,37 @@ h3 {
   margin: 0 auto;
   padding: var(--space-4) var(--space-4) 6rem;
 }
-/* Título de la página con su acción al costado */
+/* Título de la página con su acción al costado: el espacio alrededor es el mismo que el de un h1 suelto */
 .page__header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
+  margin: var(--space-4) 0 var(--space-3);
+}
+.page__header h1 {
+  margin: 0;
+}
+/* Hoy: rutina, título y días, cada uno en su fila */
+.today-header {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 var(--space-3);
+}
+.today-header > * {
+  margin: 0;
+}
+/* Error de carga: lo dice y deja reintentar, igual en todas las pantallas */
+.load-error {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  text-align: center;
+}
+.load-error .error {
+  margin: 0;
 }
 /* Link con forma de botón */
 .btn--link {
@@ -112,7 +145,6 @@ h3 {
   cursor: pointer;
 }
 .btn:disabled,
-.tab:disabled,
 .day-tab:disabled {
   opacity: 0.6;
   cursor: not-allowed;
@@ -162,7 +194,6 @@ h3 {
    ni pisa el borde). Oscurece el volt y aclara el teal y la superficie. Sin el resaltado gris del navegador.
    Deshabilitados y en curso no responden. Las tarjetas que abren un detalle responden cuando se toca su link. */
 .btn,
-.tab,
 .day-tab,
 .draft-item__toggle,
 .bottom-nav a,
@@ -172,12 +203,12 @@ h3 {
   transition: box-shadow var(--duration-fast) ease-out;
 }
 @media (hover: hover) {
-  :is(.btn, .tab, .day-tab, .draft-item__toggle, .bottom-nav a):not(:disabled, [aria-disabled='true']):hover,
+  :is(.btn, .day-tab, .draft-item__toggle, .bottom-nav a):not(:disabled, [aria-disabled='true']):hover,
   :is(.routine-card, .exercise-card):has(.routine-card__link:hover, .exercise-card__link:hover) {
     box-shadow: inset 0 0 0 100vmax color-mix(in srgb, currentColor var(--state-hover), transparent);
   }
 }
-:is(.btn, .tab, .day-tab, .draft-item__toggle, .bottom-nav a):not(:disabled, [aria-disabled='true']):active,
+:is(.btn, .day-tab, .draft-item__toggle, .bottom-nav a):not(:disabled, [aria-disabled='true']):active,
 :is(.routine-card, .exercise-card):has(.routine-card__link:active, .exercise-card__link:active) {
   box-shadow: inset 0 0 0 100vmax color-mix(in srgb, currentColor var(--state-pressed), transparent);
   transition-duration: 0s;
@@ -319,29 +350,6 @@ h3 {
   color: var(--color-muted);
 }
 
-/* Tabs de día */
-.tabs {
-  display: flex;
-  gap: var(--space-2);
-  list-style: none;
-  padding: 0;
-}
-.tab {
-  min-height: var(--touch-min);
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius);
-  border: 1px solid var(--color-border-control);
-  background: transparent;
-  color: var(--color-text);
-  font: inherit;
-  cursor: pointer;
-}
-.tab--active {
-  background: var(--color-secondary);
-  border-color: var(--color-border-secondary);
-  color: var(--color-on-secondary);
-  font-weight: 800;
-}
 
 /* Barra de avance fija */
 .progress {
@@ -524,6 +532,7 @@ h3 {
 }
 .badge {
   margin-left: var(--space-2);
+  font-family: var(--font-family); /* la misma dentro y fuera de un título */
   padding: 0 var(--space-2);
   border-radius: var(--radius-pill);
   background: var(--color-secondary);
@@ -1082,7 +1091,17 @@ h3 {
   white-space: nowrap;
   cursor: pointer;
 }
-.day-tab[aria-selected='true'] {
+/* En el detalle son pestañas (aria-selected); en Hoy, botones que eligen el día (aria-pressed): mismo aspecto */
+ul.day-tabs {
+  list-style: none;
+  margin-inline: 0;
+  margin-bottom: 0;
+}
+.today-header .day-tabs {
+  margin-top: 0;
+}
+.day-tab[aria-selected='true'],
+.day-tab[aria-pressed='true'] {
   background: var(--color-secondary);
   border-color: var(--color-border-secondary);
   color: var(--color-on-secondary);
@@ -1126,6 +1145,7 @@ h3 {
 }
 .exercise-item__name {
   margin: 0;
+  font-family: var(--font-display);
   font-weight: 700;
   align-self: center;
 }
@@ -1145,7 +1165,8 @@ h3 {
   font-variant-numeric: tabular-nums;
 }
 .day__item-name {
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-weight: 700;
 }
 /* Nota (elongo, foam): se muestra, pero más liviana que un ejercicio porque no se registra */
 .day-note {

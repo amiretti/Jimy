@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { Link } from 'react-router-dom'
 import type { Routine } from '@domain/routine/routine'
 import { useServices } from '../hooks/services'
-import { useAsync } from '../hooks/use-async'
+import { useRetryableAsync } from '../hooks/use-async'
+import { LoadError } from '../components/LoadError'
 import { RoutineStatusBadge } from '../components/RoutineInfo'
 import { CardSkeleton, Loading } from '../components/Skeleton'
 import { BusyButton } from '../components/BusyButton'
@@ -19,7 +20,7 @@ const without = (set: ReadonlySet<string>, id: string) => new Set([...set].filte
  */
 export function DeletedRoutinesPage() {
   const { routines } = useServices()
-  const state = useAsync(routines.listDeletedRoutines)
+  const { state, reload } = useRetryableAsync(routines.listDeletedRoutines)
   const [restored, setRestored] = useState<ReadonlySet<string>>(new Set())
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set())
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set())
@@ -77,12 +78,12 @@ export function DeletedRoutinesPage() {
           </div>
         </Loading>
       )}
-      {state.status === 'error' && (
-        <p role="alert" className="error">
-          No se pudieron cargar las rutinas eliminadas.
-        </p>
+      {state.status === 'error' && <LoadError message="No se pudieron cargar las rutinas eliminadas." onRetry={reload} />}
+      {state.status === 'ready' && visible.length === 0 && (
+        <div className="empty">
+          <p className="status">No tenés rutinas eliminadas.</p>
+        </div>
       )}
-      {state.status === 'ready' && visible.length === 0 && <p className="status">No tenés rutinas eliminadas.</p>}
       {visible.length > 0 && (
         <ul className="items">
           {visible.map((routine) => (

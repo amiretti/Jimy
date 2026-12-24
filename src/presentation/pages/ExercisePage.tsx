@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { metricSeries, type MetricKind } from '@domain/metrics/metrics'
-import type { LastPerformance } from '@domain/session/session'
 import { useServices } from '../hooks/services'
+import { useRetryableAsync } from '../hooks/use-async'
+import { LoadError } from '../components/LoadError'
 import { LineChartWithTable } from '../components/LineChartWithTable'
 import { formatDate, formatSet } from '../components/format'
 import { ChartPageSkeleton } from '../components/Skeleton'
@@ -18,19 +19,29 @@ const METRICS: { kind: MetricKind; label: string; unit: string }[] = [
 export function ExercisePage() {
   const { exerciseId = '' } = useParams()
   const { progress } = useServices()
-  const [history, setHistory] = useState<LastPerformance[] | null>(null)
   const [metric, setMetric] = useState<MetricKind>('maxLoad')
+  const { state, reload } = useRetryableAsync(useCallback(() => progress.history(exerciseId), [progress, exerciseId]))
 
-  useEffect(() => {
-    progress.history(exerciseId).then(setHistory)
-  }, [progress, exerciseId])
-
-  if (!history) return <ChartPageSkeleton label="Cargando la evolución…" />
+  if (state.status === 'loading') return <ChartPageSkeleton label="Cargando la evolución…" />
+  const back = (
+    <Link to="/" className="back-link">
+      Volver a Hoy
+    </Link>
+  )
+  if (state.status === 'error')
+    return (
+      <main className="page">
+        {back}
+        <h1>Evolución</h1>
+        <LoadError message="No se pudo cargar la evolución." onRetry={reload} />
+      </main>
+    )
+  const history = state.value
   const current = METRICS.find((m) => m.kind === metric) ?? METRICS[0]!
 
   return (
     <main className="page">
-      <Link to="/">← Volver a Hoy</Link>
+      {back}
       <h1>Evolución</h1>
 
       <fieldset className="segmented">
@@ -52,7 +63,9 @@ export function ExercisePage() {
 
       <h2>Historial</h2>
       {history.length === 0 ? (
-        <p>Sin registros todavía.</p>
+        <div className="empty">
+          <p className="status">Sin registros todavía.</p>
+        </div>
       ) : (
         <ul className="history">
           {history.map((h) => (

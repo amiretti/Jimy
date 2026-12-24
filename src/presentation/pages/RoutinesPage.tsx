@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type { Routine } from '@domain/routine/routine'
 import { useServices } from '../hooks/services'
-import { useAsync } from '../hooks/use-async'
+import { useRetryableAsync } from '../hooks/use-async'
+import { LoadError } from '../components/LoadError'
 import { RoutineMeta, RoutineStatusBadge } from '../components/RoutineInfo'
 import { CardSkeleton, Loading } from '../components/Skeleton'
 import { DeleteRoutine } from '../components/DeleteRoutine'
@@ -26,7 +27,7 @@ function noticeFrom(state: unknown): string {
  */
 export function RoutinesPage() {
   const { routines } = useServices()
-  const state = useAsync(routines.listRoutines)
+  const { state, reload } = useRetryableAsync(routines.listRoutines)
   // Las que se eliminan desde la lista salen sin volver a pedir las rutinas.
   const [deletedIds, setDeletedIds] = useState<readonly string[]>([])
   const visible = state.status === 'ready' ? state.value.filter((r) => !deletedIds.includes(r.id)) : []
@@ -76,11 +77,7 @@ export function RoutinesPage() {
           </div>
         </Loading>
       )}
-      {state.status === 'error' && (
-        <p role="alert" className="error">
-          No se pudieron cargar las rutinas.
-        </p>
-      )}
+      {state.status === 'error' && <LoadError message="No se pudieron cargar las rutinas." onRetry={reload} />}
       {empty && (
         <div className="empty">
           <p className="status">Todavía no tenés rutinas.</p>
