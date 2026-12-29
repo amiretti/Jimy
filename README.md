@@ -37,7 +37,7 @@ scripts/           Import del catálogo de free-exercise-db, en español (nombre
 
 ## Puesta en marcha
 
-1. **Node 22+** y `npm install`.
+1. **Node 22.19+** (`.nvmrc`) y `npm install`.
 2. **Supabase**: crear un proyecto (plan gratuito).
 3. **Migraciones**: correr en orden los archivos de `supabase/migrations/` en el SQL Editor, o con la CLI: `supabase link` y después `supabase db push`.
 4. **Google login**: Authentication → Providers → Google. Cargar el Client ID y el Secret de Google Cloud. Agregar `http://localhost:5173` y la URL de producción en Authentication → URL Configuration.

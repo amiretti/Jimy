@@ -5,7 +5,7 @@
   "description": "Jimy — tu compañero de gym. PWA para registrar series y ver tu evolución.",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.19.0"
   },
   "scripts": {
     "dev": "vite",
