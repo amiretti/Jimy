@@ -5,40 +5,15 @@
  * Uso (requiere la service role key, nunca la subas al repo):
  *   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node --experimental-strip-types scripts/import-free-exercise-db.ts
  *
- * Pendiente (spec): traducir nombre e instrucciones al español con un LLM.
- * Por ahora el nombre queda en inglés y se guarda también como alias.
+ * Nombre, grupos musculares y equipamiento van en español (ver free-exercise-db-es.ts); el nombre en inglés queda
+ * como alias. Si el dataset trae un ejercicio que no está en la tabla de nombres, entra en inglés y se avisa.
  */
+import { readFileSync } from 'node:fs'
 import { createClient } from '@supabase/supabase-js'
+import { toCatalogRow, type FreeExercise } from './free-exercise-db-es.ts'
 
 const SOURCE_URL = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/dist/exercises.json'
-
-interface FreeExercise {
-  id: string
-  name: string
-  equipment: string | null
-  category: string
-  primaryMuscles: string[]
-  secondaryMuscles: string[]
-  instructions: string[]
-}
-
-type LoadType = 'kg' | 'band' | 'bodyweight' | 'time' | 'none'
-
-function loadTypeFor(e: FreeExercise): LoadType {
-  if (e.category === 'stretching') return 'time'
-  if (e.equipment === 'bands') return 'band'
-  if (e.equipment === 'body only' || e.equipment === null) return 'bodyweight'
-  return 'kg'
-}
-
-function toSlug(name: string): string {
-  return name
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-}
+const NAMES = JSON.parse(readFileSync(new URL('./data/free-exercise-db.es.json', import.meta.url), 'utf8')) as Record<string, string>
 
 async function main() {
   const url = process.env.SUPABASE_URL
@@ -49,19 +24,10 @@ async function main() {
   if (!response.ok) throw new Error(`No se pudo descargar el dataset: ${response.status}`)
   const data = (await response.json()) as FreeExercise[]
 
-  const rows = data.map((e) => ({
-    name: e.name,
-    slug: `fedb-${toSlug(e.name)}`,
-    aliases: [e.name],
-    muscle_groups: [...e.primaryMuscles, ...e.secondaryMuscles],
-    equipment: e.equipment,
-    default_load_type: loadTypeFor(e),
-    instructions: e.instructions.join('\n'),
-    images: [],
-    source: 'free-exercise-db',
-    source_id: e.id,
-    license: 'Unlicense',
-  }))
+  const mapped = data.map((e) => ({ id: e.id, ...toCatalogRow(e, NAMES) }))
+  const untranslated = mapped.filter((m) => !m.translated).map((m) => m.id)
+  if (untranslated.length > 0) console.warn(`Sin traducción (quedan en inglés): ${untranslated.join(', ')}`)
+  const rows = mapped.map((m) => m.row)
 
   const db = createClient(url, key, { auth: { persistSession: false } })
   const BATCH = 200

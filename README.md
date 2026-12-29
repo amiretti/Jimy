@@ -31,7 +31,7 @@ src/
 supabase/
   migrations/      Schema, RLS, modelos de lectura (RPC) y seed de la rutina.
   tests/           Smoke test del SQL contra un Postgres local.
-scripts/           Import del catálogo de free-exercise-db.
+scripts/           Import del catálogo de free-exercise-db, en español (nombres en scripts/data/).
 ```
 
 ## Puesta en marcha
@@ -67,5 +67,4 @@ createdb jimy_test && psql -v ON_ERROR_STOP=1 -d jimy_test -f supabase/tests/smo
 
 ## Pendientes de la fase 1
 
-- Traducción al español en el import de free-exercise-db.
 - Pasada manual con TalkBack o VoiceOver.
