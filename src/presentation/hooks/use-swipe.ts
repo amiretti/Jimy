@@ -1,11 +1,14 @@
-import { useRef, useState, type PointerEvent } from 'react'
+import { useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 
 /** Desplazamiento mínimo antes de decidir el eje: hasta acá, un toque o un temblor del dedo no es gesto. */
 const SLOP = 10
 /** Cerca del borde de la pantalla, el gesto es el "atrás" de iOS y Android. */
 const EDGE = 24
-/** Un gesto que empieza sobre un control de la tarjeta es de ese control, no un swipe. */
-const EXCLUDED = 'button, input, select, textarea, a, label, .stepper'
+/**
+ * Un gesto que empieza sobre un campo que se está editando es de ese campo (mover el cursor, seleccionar). Desde
+ * cualquier otro lugar de la tarjeta, controles incluidos, un arrastre horizontal es swipe; un toque sigue siendo toque.
+ */
+const EXCLUDED = 'input:focus, textarea:focus, select'
 
 interface Drag {
   readonly pointerId: number
@@ -31,6 +34,8 @@ export function useSwipe({
   readonly onRelease: (dx: number, width: number) => void
 }) {
   const drag = useRef<Drag | null>(null)
+  /** El último gesto fue un swipe: el click que el navegador pueda mandar al soltar no es del control de abajo. */
+  const swiped = useRef(false)
   const [offset, setOffset] = useState(0)
 
   function reset() {
@@ -52,6 +57,7 @@ export function useSwipe({
   }
 
   function onPointerDown(event: PointerEvent<HTMLElement>) {
+    swiped.current = false
     if (!enabled || !event.isPrimary || event.button !== 0) return
     if (event.target instanceof Element && event.target.closest(EXCLUDED)) return
     if (event.clientX < EDGE || event.clientX > window.innerWidth - EDGE) return
@@ -85,15 +91,24 @@ export function useSwipe({
   function onPointerUp(event: PointerEvent<HTMLElement>) {
     const current = drag.current
     if (!current || current.pointerId !== event.pointerId) return
-    const swiped = current.axis === 'x'
+    const horizontal = current.axis === 'x'
     const dx = event.clientX - current.x
     reset()
-    if (swiped && enabled) onRelease(dx, event.currentTarget.getBoundingClientRect().width)
+    swiped.current = horizontal
+    if (horizontal && enabled) onRelease(dx, event.currentTarget.getBoundingClientRect().width)
+  }
+
+  /** El click de puntero que sigue a un swipe se descarta; el del teclado (Enter, Espacio: `detail` 0) no. */
+  function onClickCapture(event: MouseEvent<HTMLElement>) {
+    if (!swiped.current || event.detail === 0) return
+    swiped.current = false
+    event.preventDefault()
+    event.stopPropagation()
   }
 
   return {
     offset,
     // Si el navegador cancela el gesto o la captura se pierde sin un pointerup, la tarjeta vuelve sin resolver.
-    handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: release, onLostPointerCapture },
+    handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: release, onLostPointerCapture, onClickCapture },
   }
 }

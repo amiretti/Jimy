@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import type { RoutineItem } from '@domain/routine/routine'
 import { ExerciseCard } from './ExerciseCard'
@@ -150,18 +150,59 @@ describe('ExerciseCard: swipe', () => {
     expect(card().style.transform).toBe('')
   })
 
-  it('un gesto que empieza sobre un botón, un input o el stepper no es swipe', () => {
-    const onResolve = vi.fn(async () => {})
-    renderCard({ onResolve })
-    for (const start of [
-      screen.getByRole('button', { name: 'Registrar serie 1' }),
-      screen.getByRole('checkbox', { name: 'Hecho' }),
-      screen.getByRole('spinbutton', { name: /Peso/ }),
-      document.querySelector('.stepper')!,
-    ]) {
+  it('un arrastre horizontal desde un control también resuelve, y el control no se dispara', () => {
+    const controls = [
+      () => screen.getByRole('button', { name: 'Registrar serie 1' }),
+      () => screen.getByRole('checkbox', { name: 'Hecho' }),
+      () => screen.getByRole('spinbutton', { name: /Peso/ }),
+      () => document.querySelector('.stepper button')!,
+      () => screen.getByRole('link', { name: 'Ver evolución' }),
+    ]
+    for (const control of controls) {
+      const onLog = vi.fn(async () => {})
+      const onResolve = vi.fn(async () => {})
+      const onSwipe = vi.fn(async () => {})
+      renderCard({ onLog, onResolve, onSwipe })
+      const start = control()
       drag(start, [[20, 0], [200, 0]])
+      // Si el navegador igual manda el click del puntero al soltar, se cancela y no llega al control (ni navega el link).
+      const notCanceled = fireEvent.click(start, { detail: 1 })
+      expect(notCanceled).toBe(false)
+      expect(onSwipe).toHaveBeenCalledWith('done')
+      expect(onLog).not.toHaveBeenCalled()
+      expect(onResolve).not.toHaveBeenCalled()
+      cleanup()
     }
-    expect(onResolve).not.toHaveBeenCalled()
+  })
+
+  it('después de un swipe, el teclado sigue activando los controles', async () => {
+    const onLog = vi.fn(async () => {})
+    renderCard({ onLog, onSwipe: async () => {} })
+    const button = screen.getByRole('button', { name: 'Registrar serie 1' })
+    drag(button, [[20, 0], [200, 0]])
+    await act(async () => {}) // termina de guardar el swipe
+    fireEvent.click(button, { detail: 0 }) // Enter o Espacio
+    expect(onLog).toHaveBeenCalledTimes(1)
+  })
+
+  it('un toque corto sobre un control sigue siendo un toque', () => {
+    const onLog = vi.fn(async () => {})
+    const onSwipe = vi.fn(async () => {})
+    renderCard({ onLog, onSwipe })
+    const button = screen.getByRole('button', { name: 'Registrar serie 1' })
+    drag(button, [[4, 2]])
+    fireEvent.click(button, { detail: 1 })
+    expect(onLog).toHaveBeenCalledTimes(1)
+    expect(onSwipe).not.toHaveBeenCalled()
+  })
+
+  it('un campo que se está editando (con foco) no arranca swipe', () => {
+    const onSwipe = vi.fn(async () => {})
+    renderCard({ onSwipe })
+    const input = screen.getByRole('spinbutton', { name: /Peso/ })
+    input.focus()
+    drag(input, [[20, 0], [200, 0]])
+    expect(onSwipe).not.toHaveBeenCalled()
   })
 
   it('un gesto que empieza a menos de 24 px del borde de la pantalla no es swipe', () => {
