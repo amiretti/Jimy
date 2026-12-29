@@ -43,6 +43,14 @@ export function useSwipe({
     if (drag.current?.pointerId === event.pointerId) reset()
   }
 
+  /**
+   * Con touch, el navegador captura el puntero en el elemento tocado (el título, un texto); al tomar la captura la
+   * tarjeta, ese hijo recibe lostpointercapture, que burbujea. Solo corta el gesto la captura que pierde la tarjeta.
+   */
+  function onLostPointerCapture(event: PointerEvent<HTMLElement>) {
+    if (event.target === event.currentTarget) release(event)
+  }
+
   function onPointerDown(event: PointerEvent<HTMLElement>) {
     if (!enabled || !event.isPrimary || event.button !== 0) return
     if (event.target instanceof Element && event.target.closest(EXCLUDED)) return
@@ -86,6 +94,6 @@ export function useSwipe({
   return {
     offset,
     // Si el navegador cancela el gesto o la captura se pierde sin un pointerup, la tarjeta vuelve sin resolver.
-    handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: release, onLostPointerCapture: release },
+    handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: release, onLostPointerCapture },
   }
 }

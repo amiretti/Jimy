@@ -8,5 +8,7 @@
     "directory": "./dist/",
     // Cualquier ruta sin archivo devuelve index.html y la resuelve React Router.
     "not_found_handling": "single-page-application"
-  }
+  },
+  // Los builds de ramas que no son main corren `npx wrangler preview`, que exige este bloque (puede ir vacío).
+  "previews": {}
 }

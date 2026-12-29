@@ -127,6 +127,21 @@ describe('ExerciseCard: swipe', () => {
     expect(screen.getByText('Saltear', { selector: '.swipe__hint' })).toBeDefined()
   })
 
+  it('con touch, un gesto que empieza sobre el texto de la tarjeta también resuelve', () => {
+    // El dedo queda capturado en el título; al confirmarse horizontal, la tarjeta toma la captura y el título recibe
+    // lostpointercapture, que burbujea. Eso no es perder el gesto.
+    const onResolve = vi.fn(async () => {})
+    renderCard({ onResolve })
+    const title = screen.getByRole('heading', { name: /Press de banco plano/ })
+    fireEvent.pointerDown(title, pointer(200, 100))
+    fireEvent.pointerMove(title, pointer(220, 100))
+    fireEvent(title, new PointerEvent('lostpointercapture', { bubbles: true, pointerId: 1 }))
+    fireEvent.pointerMove(card(), pointer(260, 100))
+    expect(card().style.transform).toBe('translateX(60px)')
+    fireEvent.pointerUp(card(), pointer(330, 100))
+    expect(onResolve).toHaveBeenCalledWith('done')
+  })
+
   it('si el movimiento arranca vertical es scroll: el swipe no se activa', () => {
     const onResolve = vi.fn(async () => {})
     renderCard({ onResolve })
