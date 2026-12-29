@@ -165,12 +165,12 @@ describe('ExerciseCard: swipe', () => {
       renderCard({ onLog, onResolve, onSwipe })
       const start = control()
       drag(start, [[20, 0], [200, 0]])
-      // Si el navegador igual manda el click del puntero al soltar, no llega al control.
-      fireEvent.click(start, { detail: 1 })
+      // Si el navegador igual manda el click del puntero al soltar, se cancela y no llega al control (ni navega el link).
+      const notCanceled = fireEvent.click(start, { detail: 1 })
+      expect(notCanceled).toBe(false)
       expect(onSwipe).toHaveBeenCalledWith('done')
       expect(onLog).not.toHaveBeenCalled()
       expect(onResolve).not.toHaveBeenCalled()
-      expect(window.location.pathname).toBe('/')
       cleanup()
     }
   })
