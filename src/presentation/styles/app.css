@@ -419,11 +419,19 @@ h2 {
   position: relative;
   touch-action: pan-y;
   transition: transform 150ms ease-out;
+  /* Apoyar el dedo sobre un texto antes de arrastrar no lo selecciona (ni abre el menú de iOS): eso cancelaba el gesto. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+/* Los campos siguen editables (Safari no deja escribir en un input con user-select: none heredado). */
+.swipe > .card input {
+  -webkit-user-select: text;
+  user-select: text;
 }
 .swipe--done > .card,
 .swipe--skipped > .card {
   transition: none;
-  user-select: none;
 }
 .swipe__hint {
   position: absolute;
