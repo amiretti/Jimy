@@ -1,0 +1,12 @@
+// Cloudflare Workers: solo archivos estáticos (sin script). Workers Builds corre `npm run build` y `npx wrangler deploy`.
+// El `name` tiene que coincidir con el nombre del Worker en el dashboard, o el build falla.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "jimy",
+  "compatibility_date": "2026-12-29",
+  "assets": {
+    "directory": "./dist/",
+    // Cualquier ruta sin archivo devuelve index.html y la resuelve React Router.
+    "not_found_handling": "single-page-application"
+  }
+}

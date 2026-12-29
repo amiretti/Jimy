@@ -9,6 +9,7 @@ Proyecto de **CuervoDev**. La especificación funcional (spec v1) vive en el doc
 | Capa | Tecnología |
 | --- | --- |
 | Frontend | Vite + React 19 + TypeScript + vite-plugin-pwa |
+| Hosting | Cloudflare Workers (solo archivos estáticos, plan gratuito) |
 | Backend | Supabase (Postgres + RLS + Auth con Google) |
 | Gráficos | Recharts |
 | Tests | Vitest + Testing Library + axe-core |
@@ -36,13 +37,26 @@ scripts/           Import del catálogo de free-exercise-db, en español (nombre
 
 ## Puesta en marcha
 
-1. **Node 22+** y `npm install`.
+1. **Node 22.19+** (`.nvmrc`) y `npm install`.
 2. **Supabase**: crear un proyecto (plan gratuito).
 3. **Migraciones**: correr en orden los archivos de `supabase/migrations/` en el SQL Editor, o con la CLI: `supabase link` y después `supabase db push`.
 4. **Google login**: Authentication → Providers → Google. Cargar el Client ID y el Secret de Google Cloud. Agregar `http://localhost:5173` y la URL de producción en Authentication → URL Configuration.
 5. **Variables**: copiar `.env.example` a `.env.local` y completar `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`.
 6. `npm run dev`. En el primer login, el botón **Cargar rutina inicial** crea la rutina de noviembre 2026.
 7. **Admin del catálogo** (opcional): en Authentication → Users, setear `app_metadata = {"role": "admin"}` para tu usuario.
+
+## Deploy en Cloudflare Workers
+
+La app es una SPA estática: Cloudflare sirve `dist/` y el navegador habla directo con Supabase. La configuración está en `wrangler.jsonc` (cualquier ruta sin archivo devuelve `index.html`) y `public/_headers` (cabeceras de seguridad y caché larga para `/assets/`, que llevan hash).
+
+Una sola vez, desde el dashboard de Cloudflare:
+
+1. **Workers & Pages → Create application → importar el repo de GitHub.** El nombre del Worker tiene que ser `jimy`, igual que `name` en `wrangler.jsonc`, o el build falla.
+2. **Build command:** `npm run build`. **Deploy command:** el de siempre, `npx wrangler deploy`. Node sale de `.nvmrc`.
+3. **Settings → Build → Build variables and secrets:** `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. Se usan en el build; el Worker no las necesita en ejecución.
+4. **Supabase → Authentication → URL Configuration:** poner la URL de producción (`https://jimy.<tu-subdominio>.workers.dev` o tu dominio) como **Site URL** y sumarla a **Redirect URLs**. Sin eso, el login con Google vuelve a localhost o falla.
+
+Después, cada merge a `main` publica solo. Para probar el build de producción en local: `npm run build && npx wrangler dev`.
 
 ## Scripts
 
